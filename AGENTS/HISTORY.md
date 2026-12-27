@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Add Firefox as a separate backend and test search
+- What: Added a persistent Firefox profile and tests for all four tools. Live Playwright Firefox looped on Cloudflare. Stock Firefox reached login.
+- Why: Compare the same search URL and proxy with independent profiles. The legacy API does not provide the attached client's search.
+- Files: src/rutracker_torrent_mcp/{clients/browser,config,context,tools}.py, tests/test_firefox.py, .env.example, README.md, AGENTS/
+- Next: Keep Chromium in production until a fresh authenticated search succeeds.
+
 ## 2026-12-27 · Firefox passed Turnstile and both forums on Xvfb
 - What: Manual Firefox passed despite the software renderer warning. An uncached production Chrome search still returned cloudflare_challenge.
 - Why: Compare browsers on the same display and IPv4 without changing the production profile or bot routing.

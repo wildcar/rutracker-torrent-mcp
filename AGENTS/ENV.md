@@ -19,9 +19,10 @@ Bot host (`r1117636`), systemd unit under user `movie`, bound to `127.0.0.1:8767
 | `RUTRACKER_COOKIES_PATH` |  | `.cache/cookies.json` | Persisted `bb_session` cookie jar (JSON). Manual captcha-recovery drop point — see `MEMORY.md`. |
 | `RUTRACKER_PROXY_URL` |  | — | Optional SOCKS5/HTTP proxy if the host can't reach rutracker directly. |
 | `RUTRACKER_BASE_URL` |  | `https://rutracker.org` | Override to a mirror (`.net`/`.nl`) only as a fallback. |
-| `RUTRACKER_BACKEND` |  | `curl` | `curl` or persistent `playwright` browser backend. |
+| `RUTRACKER_BACKEND` |  | `curl` | `curl`, `playwright` (Chromium), or `firefox`. |
+| `RUTRACKER_FIREFOX_PROFILE` | | `.cache/firefox-profile` | Dedicated persistent Firefox profile. |
 | `RUTRACKER_BROWSER_CDP_URL` |  | `http://127.0.0.1:9222` | CDP endpoint used by the Playwright backend. |
-| `RUTRACKER_BROWSER_CONNECT_TIMEOUT_SECONDS` |  | `10` | Per-attempt CDP connect timeout (connect is lazy, on first tool call). |
+| `RUTRACKER_BROWSER_CONNECT_TIMEOUT_SECONDS` |  | `10` | Per-attempt CDP connection or Firefox launch timeout. |
 | `RUTRACKER_BROWSER_CONNECT_ATTEMPTS` |  | `3` | CDP connect attempts before the call fails. |
 | `RUTRACKER_BROWSER_CONNECT_BACKOFF_SECONDS` |  | `2` | Delay before the 2nd attempt; doubles each retry. |
 | `RUTRACKER_BROWSER_PROFILE` |  | — | Chromium profile dir. Set ⇒ the MCP launches the browser itself and stops it when idle. Unset ⇒ attach-only over CDP. |
@@ -51,9 +52,26 @@ gitignored. `.env.example` ships placeholders + obtain-instructions.
 uv sync
 uv run python -m rutracker_torrent_mcp.server            # stdio
 uv run pytest && uv run ruff check && uv run mypy src
-uv run pytest -m integration                             # opt-in; needs real creds
+RUN_FIREFOX_TEST=1 xvfb-run -a uv run pytest -m integration  # local browser fixture
 npx @modelcontextprotocol/inspector uv run python -m rutracker_torrent_mcp.server
 ```
+
+## Firefox backend
+
+Set `RUTRACKER_BACKEND=firefox` only for the process being tested. Keep a
+separate cache during diagnostics. Use the existing display, writable temporary
+space and a private, persistent `RUTRACKER_FIREFOX_PROFILE`. Under systemd
+the profile must be in a writable path such as
+`/var/lib/rutracker-browser/firefox-profile`. The manual browser unit starts
+Chromium and is not needed by Firefox.
+
+Install the build matching the service's Playwright version under the same
+`PLAYWRIGHT_BROWSERS_PATH` as the MCP. Keep Chromium's pinned executable and
+the two profile directories separate. GTK 3 is required on the bot host.
+The temporary libraries used for the 2026-12-27 comparison are not a permanent
+installation. Allow write access to `TMPDIR` for Playwright artifacts.
+Firefox keeps its Playwright connection during manual checks. See
+`AGENTS/STATE.md` before considering a production switch.
 
 ## Production browser updates
 

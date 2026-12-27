@@ -1,4 +1,4 @@
-"""Persistent Chromium backend for Cloudflare-protected rutracker sessions."""
+"""Browser backends for persistent rutracker sessions."""
 
 from __future__ import annotations
 
@@ -44,7 +44,12 @@ async ({url}) => {
 
 
 class PlaywrightRutrackerClient:
-    """Drive a persistent Chromium — one we spawn ourselves, or an existing one.
+    """Drive a persistent Firefox context or a Chromium browser over CDP.
+
+    A dedicated firefox_profile selects Firefox. The context owns the window,
+    so it stays connected during the manual login grace period.
+
+    Chromium lifecycle:
 
     With ``profile_dir`` set the client owns the browser process: it spawns
     Chromium on that profile at the first request (as a plain subprocess serving
@@ -70,7 +75,8 @@ class PlaywrightRutrackerClient:
         self,
         *,
         base_url: str,
-        cdp_url: str,
+        cdp_url: str = "http://127.0.0.1:9222",
+        firefox_profile: Path | None = None,
         timeout: float = 30.0,
         connect_timeout: float = 10.0,
         connect_attempts: int = 3,
@@ -85,8 +91,10 @@ class PlaywrightRutrackerClient:
         page: Any = None,
     ) -> None:
         self._base = base_url.rstrip("/")
-        self._cdp_url = cdp_url
-        parsed = urlparse(cdp_url)
+        self._firefox_profile = firefox_profile
+        self._firefox_context: Any = None
+        self._cdp_url = cdp_url if firefox_profile is None else ""
+        parsed = urlparse(self._cdp_url)
         self._cdp_host = parsed.hostname or "127.0.0.1"
         self._cdp_port = parsed.port or 9222
         self._timeout_ms = int(timeout * 1000)
@@ -112,7 +120,7 @@ class PlaywrightRutrackerClient:
         self._connect_lock = asyncio.Lock()
 
     async def open(self) -> None:
-        """No-op: the CDP connection is established on first tool call.
+        """No-op: the browser connection is established on first tool call.
 
         Connecting eagerly made server startup depend on a browser that had to be
         up first — a browser restart then left the MCP wedged until it was
@@ -140,23 +148,24 @@ class PlaywrightRutrackerClient:
         self._arm_idle_watchdog()
 
     async def _release_for_operator(self) -> None:
-        """Free the browser for a human: drop the CDP client, keep the process.
+        """Leave the window open for the operator.
 
-        Turnstile fails in a loop while any CDP client is attached (Cloudflare
-        detects automation), so keeping the browser up is not enough — the
-        operator needs a client-free one. Our own process stays on the display
-        for the manual-login grace window; the next tool call re-attaches. A
-        browser we merely attached to is left alone the same way — the client
-        drops either way.
+        Chromium can detach from CDP. Closing the Firefox context would close
+        the window, so keep its driver until idle shutdown or explicit close.
         """
-        await self._detach()
-        if self._process is None:
-            return
-        self._idle_deadline = max(self._idle_deadline, time.monotonic() + self._manual_login_grace)
-        self._arm_idle_watchdog()
+        if self._firefox_profile is None:
+            await self._detach()
+        if self._owns_browser():
+            self._idle_deadline = max(
+                self._idle_deadline, time.monotonic() + self._manual_login_grace
+            )
+            self._arm_idle_watchdog()
+
+    def _owns_browser(self) -> bool:
+        return self._process is not None or self._firefox_context is not None
 
     def _arm_idle_watchdog(self) -> None:
-        if self._process is None or self._idle_timeout <= 0:
+        if not self._owns_browser() or self._idle_timeout <= 0:
             return
         if self._idle_task is None or self._idle_task.done():
             self._idle_task = asyncio.create_task(self._idle_watchdog())
@@ -175,13 +184,13 @@ class PlaywrightRutrackerClient:
             async with self._request_lock:
                 if time.monotonic() < self._idle_deadline:
                     continue
-                if self._process is not None:
+                if self._owns_browser():
                     await self._detach()
                     await self._shutdown_process()
                 return
 
     async def _ensure_page(self) -> Any:
-        """Return a live working tab, connecting to Chromium if needed."""
+        """Return a live working tab, connecting to the browser if needed."""
         if self._page is not None and not _page_is_closed(self._page):
             return self._page
         async with self._connect_lock:
@@ -192,6 +201,12 @@ class PlaywrightRutrackerClient:
             return self._page
 
     async def _connect(self) -> None:
+        if self._firefox_profile is not None:
+            profile = self._firefox_profile.resolve()
+            if (self._profile_dir and profile == self._profile_dir.resolve()) or (
+                profile / "Local State"
+            ).exists():
+                raise RutrackerError("Firefox requires a separate profile from Chromium")
         delay = self._connect_backoff
         last_error: Exception | None = None
         for attempt in range(1, self._connect_attempts + 1):
@@ -204,6 +219,12 @@ class PlaywrightRutrackerClient:
                 if attempt < self._connect_attempts:
                     await asyncio.sleep(delay)
                     delay *= 2
+        if self._firefox_profile is not None:
+            # Browser launch logs can contain local paths and proxy settings.
+            raise RutrackerError(
+                "cannot launch Firefox. Check playwright install firefox, DISPLAY, "
+                "system libraries and profile permissions/lock"
+            ) from last_error
         raise RutrackerError(
             f"cannot reach the persistent Chromium at {self._cdp_url}: {last_error}"
         )
@@ -212,6 +233,17 @@ class PlaywrightRutrackerClient:
         from playwright.async_api import async_playwright
 
         self._playwright = await async_playwright().start()
+        if self._firefox_profile is not None:
+            self._firefox_profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._firefox_context = await self._playwright.firefox.launch_persistent_context(
+                user_data_dir=self._firefox_profile.resolve(),
+                headless=False,
+                no_viewport=True,
+                proxy={"server": self._browser_proxy} if self._browser_proxy else None,
+                timeout=self._connect_timeout_ms,
+            )
+            self._page, _ = await _adopt_working_page(self._firefox_context)
+            return
         try:
             # Whatever serves the CDP port wins: an operator signing in through
             # VNC holds the profile, and our own spawned browser outlives the
@@ -311,8 +343,13 @@ class PlaywrightRutrackerClient:
             await process.wait()
 
     async def _detach(self) -> None:
-        """Drop the CDP client. Never kills the browser — ours keeps running
-        until ``_shutdown_process``; the operator's is not ours to stop."""
+        """Close Firefox or disconnect from Chromium, then stop the driver."""
+        context, self._firefox_context = self._firefox_context, None
+        if context is not None:
+            try:
+                await asyncio.wait_for(context.close(), timeout=5.0)
+            except Exception:
+                log.warning("browser.firefox_close_failed")
         page, owns = self._page, self._owns_page
         self._page = None
         self._owns_page = False
@@ -361,7 +398,7 @@ class PlaywrightRutrackerClient:
                     if not await self._auto_login():
                         raise
                     return await self._download_torrent_locked(topic_id)
-            except (CloudflareChallenge, ManualLoginRequired):
+            except (CloudflareChallenge, ManualLoginRequired, LoginCaptchaRequired):
                 await self._release_for_operator()
                 raise
             finally:
@@ -408,7 +445,7 @@ class PlaywrightRutrackerClient:
         async with self._request_lock:
             try:
                 return await self._navigate_html_locked(path, params=params)
-            except (CloudflareChallenge, ManualLoginRequired):
+            except (CloudflareChallenge, ManualLoginRequired, LoginCaptchaRequired):
                 await self._release_for_operator()
                 raise
             finally:
@@ -431,8 +468,7 @@ class PlaywrightRutrackerClient:
             html = await page.content()
             title = await page.title()
         except Exception as exc:
-            # Drop the CDP connection: a browser that died mid-navigation leaves a
-            # handle that never recovers. The next call reconnects and re-reaps.
+            # Discard stale browser handles so the next call can reconnect.
             await self._detach()
             raise RutrackerError(f"browser navigation failed for {path}: {exc}") from exc
         status = response.status if response is not None else 200
@@ -584,16 +620,12 @@ _LOGIN_CAPTCHA_MESSAGE = (
 )
 
 _MANUAL_LOGIN_MESSAGE = (
-    "rutracker browser session is logged out; open the Chromium display through "
-    "the challenge link or noVNC and sign in. The browser is kept on the display "
-    "with no automation attached for the grace window after this error"
+    "rutracker browser session is logged out. Open the challenge link or noVNC and sign in."
 )
 
 _CHALLENGE_MESSAGE = (
-    "rutracker is behind an interactive Cloudflare challenge; the login session "
-    "may still be valid. Open the Chromium display through the challenge link or "
-    "noVNC and solve the Turnstile. The browser is kept on the display with no "
-    "automation attached for the grace window after this error"
+    "rutracker is behind an interactive Cloudflare challenge. The login session "
+    "may still be valid. Open the challenge link or noVNC for manual verification."
 )
 
 

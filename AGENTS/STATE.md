@@ -35,11 +35,25 @@ movie_handler bot, via authenticated HTML scraping.
   (`search_torrents`, Interstellar 2014, min_seeders=3, limit=4) returned
   `cloudflare_challenge`. MCP released CDP and left one search tab in the
   manual `rutracker-browser.service`. Browser and bot settings are unchanged.
-- At 11:39 UTC the temporary Firefox service was stopped, its profile and
-  unpacked dependencies removed. The comparison Chrome expired at 11:35 UTC.
-  `rutracker-hel-check.service` is scheduled to expire at 11:54:16 UTC.
-  The manual production Chrome was still running.
-- Selectable `curl` and persistent Playwright backends are implemented.
+- **Firefox backend added and tested, production remains on Chromium.**
+  `RUTRACKER_BACKEND=firefox` uses Playwright's own persistent Firefox and
+  `RUTRACKER_FIREFOX_PROFILE`. All 50 tests passed, including a real headful
+  Firefox exercising all four tools against local fixtures.
+- **2026-12-27 · Same search and proxy comparison.** At 11:55 UTC the isolated
+  FastMCP `search_torrents` call (Interstellar 2014, min_seeders=3, limit=4,
+  verified empty cache, Firefox 151.0 from Playwright 1.61.0, SOCKS5 port
+  1080) returned `cloudflare_challenge`. The maintainer confirmed a manual
+  verification loop. At 11:59 UTC stock Firefox 162.0.2 with a fresh profile
+  on the same display and proxy passed the manual check for the same
+  `rutracker.org/forum/tracker.php` URL and reached `/forum/login.php`.
+  This did not verify authenticated results. Browser build and automation
+  differed between the two runs. No production config or profile was switched.
+- The supplied legacy Python client POSTs to `tracker.php` for text search.
+  Its API handles lookups by ID or hash. On 2026-12-27 `api.rutracker.org`
+  and `api.t-ru.org` did not resolve on the bot host. At `api.rutracker.cc/v1/`
+  docs returned "disabled" and get_peer_stats, get_tor_topic_data and
+  get_tor_hash returned HTTP 200 with JSON error 1, "Temporarily disabled".
+  No API fallback or Tor routing was enabled.
 - The MCP owns Chromium: it spawns the browser as a plain subprocess serving the
   CDP port (run-browser.sh command line) at the first tool call, attaches over
   `connect_over_cdp`, and kills it after 5 min idle — nothing runs between
@@ -94,11 +108,11 @@ movie_handler bot, via authenticated HTML scraping.
    the time, Ray ID and error code from the failed widget. Follow
    [Cloudflare's diagnostic guidance](https://developers.cloudflare.com/cloudflare-challenges/troubleshooting/challenge-solve-issues/)
    for a support report. Keep any HAR and console logs private.
-2. The Firefox comparison covered the public forum only. The production client
-   attaches to Chrome over CDP. Once the operator completes the challenge in
-   that browser, verify a fresh, uncached `search_torrents` through the MCP.
-   Only a successful search confirms recovery. Stop the manual browser service
-   when the operator is finished with it.
+2. Keep the Firefox backend opt-in. The comparison used temporary browser
+   builds and GTK libraries. See `AGENTS/ENV.md` before deployment.
+   Verify a fresh authenticated `search_torrents` with actual results before
+   changing production. A public forum page or login redirect is insufficient.
+   Stop the manual Chromium service when the operator is finished with it.
 - (when needed) Additional trackers under `clients/` (noname-club, kinozal).
 
 ## Open questions

@@ -7,8 +7,8 @@ contract lives in `../AGENTS/SPEC.md`; this document is repo-local.
 
 Expose rutracker.org to the movie_handler system as MCP tools: free-text torrent
 search, `.torrent` download (base64), magnet-link lookup, and lightweight topic
-metadata. rutracker has **no official API**, so everything is HTML-scraped over an
-authenticated cookie session. Priority 4; port 8767.
+metadata. Free-text search uses the forum HTML. The separate v1 API provides lookups by
+identifier. All four tools use an authenticated cookie session. Priority 4; port 8767.
 
 The download key the rest of the system uses is the composite `media_id`
 `rt-<topic_id>` — this server only deals in raw `topic_id` (int).
@@ -16,15 +16,16 @@ The download key the rest of the system uses is the composite `media_id`
 ## Stack
 
 - Python ≥ 3.11, `asyncio`.
-- Two selectable acquisition backends:
+- Three selectable acquisition backends:
   - **`curl_cffi`** for ordinary cookie sessions and local development.
-  - **Playwright over CDP** for Cloudflare-protected production sessions. It connects
-    to an externally managed, persistent, headful Chromium profile; all protected
-    navigation and torrent downloads stay inside that browser context.
+  - **Firefox** via Playwright's own headful persistent context, with an independent
+    profile and the same four tools.
+  - **Chromium via Playwright over CDP** for production sessions. It attaches to
+    a running Chromium or launches one on a dedicated persistent profile.
 - **`selectolax`** for HTML parsing.
 - `pydantic` v2 + `pydantic-settings`; `structlog` (JSON); `aiosqlite` TTL cache.
 - Tests: `pytest` + `pytest-asyncio` + `respx`, HTML fixtures; opt-in `integration`
-  marker hits the real site. CI: `ruff` → `mypy --strict` → `pytest`.
+  marker runs a local Firefox fixture with `RUN_FIREFOX_TEST=1`. CI: `ruff` → `mypy --strict` → `pytest`.
 
 ## Tools
 
@@ -66,13 +67,19 @@ breadcrumb for forum id/name; best-effort size + upload date. Missing title →
 
 ## Auth, cookie session & captcha
 
-- `RUTRACKER_BACKEND=curl|playwright` selects the client. Playwright mode connects
-  to `RUTRACKER_BROWSER_CDP_URL` (default `http://127.0.0.1:9222`) and never submits
-  credentials itself. The operator opens the same persistent Chromium display via
-  loopback-only noVNC over an SSH tunnel, completes Cloudflare/login manually, and
-  closes the tab. The profile survives MCP and host restarts.
-- A missing/expired Playwright browser session maps to
-  `ToolError(code="manual_auth_required", …)`; automatic retries cannot solve it.
+- `RUTRACKER_BACKEND=curl|playwright|firefox` selects the client. The default
+  is `curl`. The `playwright` value selects Chromium over CDP.
+- `firefox` launches Playwright's Firefox on the first uncached request with
+  `RUTRACKER_FIREFOX_PROFILE` (default `.cache/firefox-profile`). Its profile
+  must be separate from Chromium's. It uses the browser proxy, launch timeout,
+  retry, idle and manual grace settings. It ignores Chromium executable and CDP
+  settings. The MCP owns this browser and closes its context on idle or shutdown.
+- Both browsers can sign in once through the visible login form when credentials
+  are configured. Unresolved login forms return `manual_auth_required` and
+  login captchas return `captcha_required`. Interactive checks require the
+  operator on the same display. Firefox stays connected during the grace period
+  because closing its Playwright context also closes the window. A successful
+  manual test in stock Firefox does not imply a successful Playwright session.
 - **Challenge ≠ logout.** Cloudflare gating and a logged-out session are separate
   failures with separate codes. A response carrying `cf-mitigated: challenge` (or,
   when headers are unreadable, the `Just a moment...` title) raises
@@ -113,9 +120,9 @@ breadcrumb for forum id/name; best-effort size + upload date. Missing title →
   the old rule (only `about:blank` and `Just a moment...`) never collected loaded
   rutracker pages. Chromium exits with its last tab, so the kept page is always one
   of the context's own.
-- **The MCP owns Chromium (playwright backend).** With `RUTRACKER_BROWSER_PROFILE`
-  set, the client launches Chromium itself (`launch_persistent_context` on that
-  profile) at the first tool call and closes it after
+- **The MCP can own Chromium (playwright backend).** With `RUTRACKER_BROWSER_PROFILE`
+  set, the client launches Chromium as a subprocess on that
+  profile at the first tool call and closes it after
   `RUTRACKER_BROWSER_IDLE_TIMEOUT_SECONDS` of inactivity — nothing runs between
   searches, and the session plus `cf_clearance` survive in the on-disk profile.
   Order of preference on connect: **attach** to a browser already listening on

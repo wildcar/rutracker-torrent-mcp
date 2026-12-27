@@ -249,8 +249,7 @@ def _auth_error(exc: Exception) -> ToolError:
             message=(
                 "rutracker is behind an interactive Cloudflare challenge. The login "
                 "session is likely still valid — open the challenge link (or noVNC) "
-                "and solve the Turnstile; the browser is waiting with no automation "
-                "attached."
+                "and complete the verification in the browser."
             ),
         )
     if isinstance(exc, ManualLoginRequired):
@@ -258,17 +257,15 @@ def _auth_error(exc: Exception) -> ToolError:
             code="manual_auth_required",
             message=(
                 "rutracker browser session is logged out. Open the challenge link "
-                "(or noVNC) and sign in; the browser is waiting with no automation "
-                "attached."
+                "(or noVNC) and sign in."
             ),
         )
     if isinstance(exc, LoginCaptchaRequired):
         return ToolError(
             code="captcha_required",
             message=(
-                "rutracker is requesting a captcha. Log in manually in a browser, "
-                "copy the bb_session cookie and place it in the server's cookie jar "
-                "(RUTRACKER_COOKIES_PATH)."
+                "rutracker is requesting a captcha. Sign in manually in the active browser. "
+                "For curl, update the cookie jar (RUTRACKER_COOKIES_PATH)."
             ),
         )
     if isinstance(exc, NotAuthenticated):

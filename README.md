@@ -1,7 +1,8 @@
 # rutracker-torrent-mcp
 
-MCP server that searches **rutracker.org** and downloads `.torrent` files. No
-official API — everything is scraped over an authenticated cookie session.
+MCP server that searches **rutracker.org** and downloads `.torrent` files.
+Search uses the authenticated forum page. The v1 API's lookups by topic ID
+or hash do not provide this free-text search.
 
 ## Tools
 
@@ -31,7 +32,33 @@ Fetches topic metadata — title, forum, size, registered date, and the
 canonical topic URL — **without** downloading the `.torrent`. Used to resolve
 a pasted rutracker topic URL into a release the metadata flow can match.
 
-## Captcha / login
+## Firefox
+
+Select `RUTRACKER_BACKEND=firefox` to run all four tools in a visible,
+persistent Firefox window. This uses [Playwright's Firefox build](https://playwright.dev/python/docs/browsers#firefox).
+A system Firefox installation cannot substitute for that build. On a host
+with the required browser libraries, install it in the runtime user's
+Playwright browser directory and run the server with a working display.
+
+```bash
+uv run playwright install firefox
+RUTRACKER_BACKEND=firefox uv run python -m rutracker_torrent_mcp.server
+```
+
+The first uncached call starts Firefox. Its profile defaults to
+`.cache/firefox-profile`. Keep it private and separate from any Chromium profile.
+Firefox ignores the Chromium executable path and CDP endpoint. Both browsers
+use the same proxy, timeout, retry and idle settings. Use a separate `CACHE_PATH`
+when comparing backends so an earlier response cannot mask a failed request.
+
+On `cloudflare_challenge` or `manual_auth_required` the window remains open for
+the configured grace period. Use the same display for any manual interaction.
+Firefox remains attached to Playwright until the context closes. Cloudflare
+[does not support automated browsers for production challenges](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers/).
+A manual check can loop even when stock Firefox works. No challenge is solved
+automatically. A browser restart or idle shutdown closes the window.
+
+## Chromium and login
 
 Production can use `RUTRACKER_BACKEND=playwright`. In this mode MCP connects to
 a persistent headful Chromium over loopback CDP; search, topic pages, magnets and
@@ -69,7 +96,7 @@ translates that into a structured error:
 { "error": { "code": "captcha_required", "message": "..." } }
 ```
 
-Workaround: log in manually in a browser, export the `bb_session` cookie, and
+For the curl backend, log in manually in a browser, export the `bb_session` cookie, and
 drop it into `RUTRACKER_COOKIES_PATH` (default `.cache/cookies.json`) as a
 small JSON map:
 
@@ -90,10 +117,11 @@ and never loops.
 | `RUTRACKER_COOKIES_PATH` |  | `.cache/cookies.json` | Persisted cookie jar. |
 | `RUTRACKER_PROXY_URL` |  | — | Optional SOCKS5/HTTP proxy. |
 | `RUTRACKER_BASE_URL` |  | `https://rutracker.org` | Override to a mirror if needed. |
-| `RUTRACKER_BACKEND` |  | `curl` | `curl` or persistent `playwright`. |
+| `RUTRACKER_BACKEND` |  | `curl` | `curl`, `playwright` (Chromium), or `firefox`. |
+| `RUTRACKER_FIREFOX_PROFILE` | | `.cache/firefox-profile` | Private Firefox profile directory. |
 | `RUTRACKER_BROWSER_CDP_URL` |  | `http://127.0.0.1:9222` | Persistent Chromium CDP endpoint. |
-| `RUTRACKER_BROWSER_CONNECT_TIMEOUT_SECONDS` |  | `10` | Per-attempt CDP connect timeout. |
-| `RUTRACKER_BROWSER_CONNECT_ATTEMPTS` |  | `3` | CDP connect attempts per tool call. |
+| `RUTRACKER_BROWSER_CONNECT_TIMEOUT_SECONDS` |  | `10` | Per-attempt CDP connection or Firefox launch timeout. |
+| `RUTRACKER_BROWSER_CONNECT_ATTEMPTS` |  | `3` | Browser connection or launch attempts per tool call. |
 | `RUTRACKER_BROWSER_CONNECT_BACKOFF_SECONDS` |  | `2` | Backoff before the retry; doubles. |
 | `RUTRACKER_BROWSER_PROFILE` |  | — | Profile dir; set ⇒ MCP launches/stops Chromium itself. |
 | `RUTRACKER_BROWSER_EXECUTABLE_PATH` |  | — | Chromium binary (else via `PLAYWRIGHT_BROWSERS_PATH`). |
@@ -119,5 +147,5 @@ they are.
 
 ```bash
 uv run pytest                 # unit tests, HTML fixtures + respx
-uv run pytest -m integration  # opt-in, hits the real rutracker.org
+RUN_FIREFOX_TEST=1 xvfb-run -a uv run pytest -m integration  # Firefox with a local fixture
 ```

@@ -14,8 +14,8 @@ repo, **this** file and `AGENTS/` are the source of truth.
 ## Project
 
 **rutracker-torrent-mcp** (priority 4, port 8767) — an MCP server that searches
-**rutracker.org** and fetches `.torrent` files / magnet links. rutracker has no
-official API, so everything is HTML-scraped (`selectolax`) over a persisted,
+**rutracker.org** and fetches `.torrent` files / magnet links. Free-text search uses
+the forum HTML (`selectolax`) over a persisted,
 authenticated cookie session. Four tools: `search_torrents`, `get_torrent_file`,
 `get_magnet_link`, `get_topic_info`. Consumed by the Telegram bot; coordinates with
 the rest of the system only through the composite `media_id` (`rt-<topic_id>`).
@@ -108,7 +108,7 @@ on rutracker's CDN), `selectolax`, `pydantic` + `pydantic-settings`, `structlog`
 uv sync
 uv run python -m rutracker_torrent_mcp.server            # run over stdio
 uv run pytest && uv run ruff check && uv run mypy src
-uv run pytest -m integration                             # opt-in, hits real rutracker.org
+RUN_FIREFOX_TEST=1 xvfb-run -a uv run pytest -m integration  # local browser fixture
 npx @modelcontextprotocol/inspector uv run python -m rutracker_torrent_mcp.server
 ```
 

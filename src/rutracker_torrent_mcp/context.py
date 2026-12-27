@@ -41,9 +41,14 @@ async def build_app_context(settings: Settings) -> AsyncIterator[AppContext]:
     cache = SQLiteCache(settings.cache_path)
     await cache.open()
     client: RutrackerClientProtocol
-    if settings.rutracker_backend == "playwright":
+    if settings.rutracker_backend in {"playwright", "firefox"}:
         client = PlaywrightRutrackerClient(
             base_url=settings.rutracker_base_url,
+            firefox_profile=(
+                settings.rutracker_firefox_profile
+                if settings.rutracker_backend == "firefox"
+                else None
+            ),
             cdp_url=settings.rutracker_browser_cdp_url,
             connect_timeout=settings.rutracker_browser_connect_timeout_seconds,
             connect_attempts=settings.rutracker_browser_connect_attempts,
@@ -64,8 +69,7 @@ async def build_app_context(settings: Settings) -> AsyncIterator[AppContext]:
             cookies_path=settings.rutracker_cookies_path,
             proxy_url=settings.rutracker_proxy_url,
         )
-    # Cheap for both backends: the browser client connects over CDP lazily, so
-    # startup never depends on Chromium already being up.
+    # Browsers start lazily, so MCP startup does not depend on the display.
     await client.open()
     try:
         yield AppContext(settings=settings, cache=cache, rutracker=client)
