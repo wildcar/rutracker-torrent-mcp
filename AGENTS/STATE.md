@@ -9,6 +9,19 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Now
 
+- **2026-12-27 · RuTracker search is blocked by a Cloudflare challenge loop.**
+  The maintainer passed locally in Chrome 157 on Windows. On Xvfb `:99` the loop
+  reproduced in Chrome 149 and 159, including stock Chrome 159 with a clean
+  profile, sandbox enabled and no Playwright. Direct and proxied tests failed,
+  even with the same public IPv4 as the working desktop (`48.103.191.128`).
+- At 11:10 UTC the maintainer clicked the widget on
+  [Cloudflare's own troubleshooter](https://debug.challenges.cloudflare.com/).
+  It reported **Turnstile Failed Despite Passing All Checks**. Automation,
+  clock, settings and connectivity checks passed. Xvfb uses Mesa llvmpipe
+  and both Chrome versions disable WebGL. Its role in the failure is unknown.
+- The production Chrome profile and bot routing remain separate from the
+  temporary comparison. The manual `rutracker-browser.service` was still active
+  at 11:25 UTC and holds the shared profile until stopped.
 - Four tools live and tested: `search_torrents`, `get_torrent_file`,
   `get_magnet_link`, `get_topic_info`.
 - Selectable `curl` and persistent Playwright backends are implemented.
@@ -30,9 +43,9 @@ movie_handler bot, via authenticated HTML scraping.
   Verified 2026-08-13: exactly one tab
   before and after a browser restart, search + `.torrent` live through the MCP,
   and the MCP survives a browser restart without being restarted itself.
-- SOCKS5 egress through `45.131.185.170` is active on the bot host; its unit is
-  committed as `deploy/systemd/rutracker-proxy.service`.
-- All four tools are live-verified through the browser backend; `.torrent` download
+- The live SOCKS5 tunnel on the bot host uses `hel.wildcar.org`. See
+  `AGENTS/ENV.md` for the difference from the checked-in unit.
+- All four tools were live-verified before the incident. A `.torrent` download
   returned a valid 47,779-byte file.
 - Harness migrated to the `agent-template` layout.
 - Cloudflare challenges are now reported separately from a logged-out session
@@ -62,8 +75,20 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Next
 
-- Check the Cloudflare troubleshooting report and confirm a fresh MCP search
-  after a manual verification succeeds.
+1. **Test Firefox in the same noVNC session on `r1117636`.** Use a clean
+   temporary profile as `movie` on `:99`. Keep the bot and its Chrome profile
+   unchanged. Check the temporary services first. On 2026-12-27
+   `rutracker-chrome-hel.service` expires around 11:35 UTC and
+   `rutracker-hel-check.service` around 11:54 UTC. The latter provided loopback
+   SOCKS5 at `127.0.0.1:11080` using `/run/rutracker-hel-check/ipv4.json`.
+   Verify the comparison address at `https://rutracker.net/myip` before testing.
+   The production port 1080 usually returns IPv6. Use a fresh noVNC link if needed.
+2. Open `https://debug.challenges.cloudflare.com/` in Firefox. Have the
+   maintainer click once and record the widget result separately from the four
+   diagnostics. If successful, check `https://rutracker.net/forum/viewforum.php?f=1958`.
+   If it fails, save the error and time for support. No login is needed.
+3. Close the temporary test browser when done. Only a fresh, uncached
+   `search_torrents` result through the production MCP confirms recovery.
 - (when needed) Additional trackers under `clients/` (noname-club, kinozal).
 
 ## Open questions

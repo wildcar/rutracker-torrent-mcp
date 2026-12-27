@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Hand off the Turnstile investigation
+- What: Reproduced the failure on Cloudflare's own diagnostic page in stock Chrome with the same public IPv4 as the working desktop.
+- Why: All four environment checks passed but the manual widget failed outside RuTracker too.
+- Files: AGENTS/{STATE,ENV,HISTORY}.md
+- Next: Compare Firefox in noVNC on the same route, then verify production search separately.
+
 ## 2026-12-27 · Update the shared browser to Chrome for Testing Stable
 - What: Pinned both host launchers to 159.0.8154.112, backed up the closed 149 profile and verified the new browser via MCP.
 - Why: The noVNC challenge kept looping on Chrome 149. It still repeated on 159 with a writable profile and no connected CDP client.
