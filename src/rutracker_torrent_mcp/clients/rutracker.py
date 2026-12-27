@@ -341,17 +341,6 @@ def _parse_row(row: Node, *, base_url: str) -> dict[str, Any] | None:
     date_node = row.css_first("td.t-data:last-child p") or row.css_first("td:last-child p")
     registered_at = _parse_date(date_node.text() if date_node else "")
 
-    resolution = _match_first(_RESOLUTION_RE, title)
-    source = _match_first(_SOURCE_RE, title)
-    # Normalise WEB-DL variants to the canonical form so the UI renders a
-    # single label regardless of uploader formatting ('WEB-DL' / 'WEBDL').
-    if source and source.upper().replace("-", "") == "WEBDL":
-        source = "WEB-DL"
-    # ``quality`` stays populated for backwards-compat: resolution when we
-    # have one, otherwise fall back to the source tag.
-    quality = resolution or source
-    hdr = bool(_HDR_RE.search(title))
-
     url = f"{base_url}/forum/viewtopic.php?t={topic_id}"
 
     return {
@@ -364,10 +353,27 @@ def _parse_row(row: Node, *, base_url: str) -> dict[str, Any] | None:
         "leechers": max(leechers, 0),
         "downloads": max(downloads, 0),
         "registered_at": registered_at,
+        **_release_hints(title),
+        "url": url,
+    }
+
+
+def _release_hints(title: str) -> dict[str, Any]:
+    resolution = _match_first(_RESOLUTION_RE, title)
+    source = _match_first(_SOURCE_RE, title)
+    # Normalise WEB-DL variants to the canonical form so the UI renders a
+    # single label regardless of uploader formatting ('WEB-DL' / 'WEBDL').
+    if source and source.upper().replace("-", "") == "WEBDL":
+        source = "WEB-DL"
+    # ``quality`` stays populated for backwards-compat: resolution when we
+    # have one, otherwise fall back to the source tag.
+    quality = resolution or source
+    hdr = bool(_HDR_RE.search(title))
+
+    return {
         "quality": quality,
         "source": source,
         "hdr": hdr,
-        "url": url,
     }
 
 

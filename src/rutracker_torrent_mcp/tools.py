@@ -13,6 +13,7 @@ to the operator.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 
 import structlog
@@ -37,6 +38,7 @@ from .models import (
     TorrentFile,
     TorrentSearchResult,
 )
+from .shared_search import shared_search
 
 log = structlog.get_logger()
 
@@ -61,6 +63,13 @@ async def search_torrents_impl(
         return SearchTorrentsResponse(
             error=ToolError(code="invalid_argument", message="`limit` must be between 1 and 50.")
         )
+
+    path = ctx.settings.rutracker_shared_search_path
+    if path is not None and category is None:
+        shared = await asyncio.to_thread(shared_search, path, query, min_seeders, limit)
+        if shared is not None:
+            log.info("rutracker.shared_search", count=len(shared.results))
+            return shared
 
     cache_args = {"q": query, "c": category, "ms": min_seeders, "l": limit}
     cache_key = ctx.cache.make_key("search_torrents", cache_args)

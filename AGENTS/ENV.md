@@ -56,6 +56,40 @@ RUN_FIREFOX_TEST=1 xvfb-run -a uv run pytest -m integration  # local browser fix
 npx @modelcontextprotocol/inspector uv run python -m rutracker_torrent_mcp.server
 ```
 
+## Operator Firefox (manual share)
+
+On the bot host, stock Firefox 162.0.2 lives under `/opt/rutracker-firefox/firefox`
+with its GTK runtime under `/opt/rutracker-firefox/gtk`. The manual unit
+`deploy/systemd/rutracker-firefox.service` uses Xvfb :99, no lifetime limit
+and `/var/lib/rutracker-firefox/profile` (movie, 0700, Firefox session
+restore enabled, SOCKS5 127.0.0.1:1080 with remote DNS). Keep it separate
+from Playwright. The site controls login expiration. Use Firefox Quit for
+a clean exit. To bring back the operator window, run
+`sudo /usr/bin/systemctl start rutracker-firefox.service`.
+
+Deployment from the updated production checkout:
+
+```bash
+sudo /usr/bin/install -m 644 /opt/rutracker-torrent-mcp/deploy/systemd/rutracker-firefox.service /etc/systemd/system/
+sudo /usr/bin/install -d -o movie -g movie -m 700 /var/lib/rutracker-firefox /var/lib/rutracker-firefox/profile /var/lib/rutracker-firefox/.mozilla/native-messaging-hosts
+sudo /usr/bin/install -m 644 /opt/rutracker-torrent-mcp/deploy/firefox/movie_handler.share_search.json /var/lib/rutracker-firefox/.mozilla/native-messaging-hosts/
+sudo /usr/bin/install -m 755 /opt/rutracker-torrent-mcp/deploy/firefox/share-search.py /opt/rutracker-firefox/
+sudo /usr/bin/install -d -m 755 /opt/rutracker-firefox/extension
+sudo /usr/bin/install -m 644 /opt/rutracker-torrent-mcp/deploy/firefox/extension/* /opt/rutracker-firefox/extension/
+sudo /usr/bin/systemctl daemon-reload
+```
+
+Open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on
+and select `/opt/rutracker-firefox/extension/manifest.json`. This [temporary
+installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
+lasts until Firefox closes. For permanent installation obtain a Mozilla
+signature. The extension requests activeTab and nativeMessaging only.
+The [native host](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
+accepts a single message from the extension ID and atomically replaces
+`$HOME/shared-search.json` (0600). Set `RUTRACKER_SHARED_SEARCH_PATH=/var/lib/rutracker-firefox/shared-search.json`
+on rutracker-torrent-mcp and restart it. Unset the variable and restart
+to turn off the integration. No Telegram bot config changes are needed.
+
 ## Firefox backend
 
 Set `RUTRACKER_BACKEND=firefox` only for the process being tested. Keep a

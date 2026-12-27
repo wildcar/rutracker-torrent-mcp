@@ -32,6 +32,26 @@ Fetches topic metadata — title, forum, size, registered date, and the
 canonical topic URL — **without** downloading the `.torrent`. Used to resolve
 a pasted rutracker topic URL into a release the metadata flow can match.
 
+## Share a page from stock Firefox
+
+This opt-in path uses the operator's current search page. Open a search on
+`https://rutracker.org/forum/tracker.php` in Firefox, then click the
+extension or press **Alt+Shift+Y**. A number on the badge confirms how
+many rows the native host received. A red exclamation mark means the page
+could not be shared. No automatic navigation, login or cookie export occurs.
+
+For the next 15 minutes, request the same title in the bot and choose
+«Искать на rutracker». The most recently shared page supplies up to 50
+releases, sorted by seeders and subject to normal bot filters. Matching
+ignores case and whitespace. All clients requesting that query can see
+the release metadata. The next share replaces the file. After expiry
+the file is ignored. A different query or category uses the regular
+search path. Opening a topic and downloading still use the regular backend.
+
+See `AGENTS/ENV.md` for the manual systemd service, temporary extension
+installation and native messaging host. The Firefox profile persists
+across restarts. A temporary add-on must be loaded again after a restart.
+
 ## Firefox
 
 Select `RUTRACKER_BACKEND=firefox` to run all four tools in a visible,
@@ -118,6 +138,7 @@ and never loops.
 | `RUTRACKER_PROXY_URL` |  | — | Optional SOCKS5/HTTP proxy. |
 | `RUTRACKER_BASE_URL` |  | `https://rutracker.org` | Override to a mirror if needed. |
 | `RUTRACKER_BACKEND` |  | `curl` | `curl`, `playwright` (Chromium), or `firefox`. |
+| `RUTRACKER_SHARED_SEARCH_PATH` | | unset | Operator-shared JSON page. |
 | `RUTRACKER_FIREFOX_PROFILE` | | `.cache/firefox-profile` | Private Firefox profile directory. |
 | `RUTRACKER_BROWSER_CDP_URL` |  | `http://127.0.0.1:9222` | Persistent Chromium CDP endpoint. |
 | `RUTRACKER_BROWSER_CONNECT_TIMEOUT_SECONDS` |  | `10` | Per-attempt CDP connection or Firefox launch timeout. |

@@ -1,0 +1,35 @@
+{
+  "manifest_version": 2,
+  "name": "RuTracker — передать результаты боту",
+  "version": "1.0",
+  "description": "Передаёт боту открытую страницу результатов поиска по нажатию кнопки.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "share-search@movie-handler.local",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "nativeMessaging"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_action": {
+    "default_title": "Передать результаты поиска боту"
+  },
+  "commands": {
+    "_execute_browser_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+Y"
+      }
+    }
+  }
+}

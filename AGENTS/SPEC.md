@@ -65,6 +65,20 @@ title → match against `movie-metadata-mcp`). Selectors: `a#topic-title` /
 breadcrumb for forum id/name; best-effort size + upload date. Missing title →
 `not_found`. Cached at the search TTL (titles rarely change).
 
+## Manual Firefox search sharing
+
+- An operator can explicitly share the current RuTracker results page with
+  the bot from a separate stock Firefox profile. An extension reads only
+  the active results tab on a user gesture. It sends the query and public
+  release metadata to a local native host. It cannot accept searches,
+  transport cookies or submit forms. The operator owns the login.
+- When `RUTRACKER_SHARED_SEARCH_PATH` is set, `search_torrents` checks the
+  last shared page before the regular cache for up to 15 minutes. Match the
+  query ignoring case and whitespace. Only unscoped searches qualify. Sort
+  by seeders and apply the requested minimum and limit. Do not put shared
+  rows into the normal search cache. Ignore missing, expired or malformed
+  snapshots and use the configured backend. Other tools are unchanged.
+
 ## Auth, cookie session & captcha
 
 - `RUTRACKER_BACKEND=curl|playwright|firefox` selects the client. The default

@@ -1,0 +1,24 @@
+[Unit]
+Description=Operator Firefox for sharing RuTracker search results
+Requires=rutracker-browser-xvfb.service
+Wants=rutracker-proxy.service
+After=rutracker-browser-xvfb.service rutracker-proxy.service
+
+[Service]
+User=movie
+Group=movie
+StateDirectory=rutracker-firefox
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/rutracker-firefox
+Environment=HOME=/var/lib/rutracker-firefox
+Environment=DISPLAY=:99
+Environment=LD_LIBRARY_PATH=/opt/rutracker-firefox/gtk/usr/lib/x86_64-linux-gnu
+Environment=XDG_DATA_DIRS=/opt/rutracker-firefox/gtk/usr/share:/usr/local/share:/usr/share
+ExecStart=/opt/rutracker-firefox/firefox/firefox -no-remote -profile /var/lib/rutracker-firefox/profile -width 1400 -height 880
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/tmp
+KillMode=mixed
+TimeoutStopSec=45

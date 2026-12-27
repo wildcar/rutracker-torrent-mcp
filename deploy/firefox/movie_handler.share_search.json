@@ -1,0 +1,9 @@
+{
+  "name": "movie_handler.share_search",
+  "description": "Receive one RuTracker search page from the operator",
+  "path": "/opt/rutracker-firefox/share-search.py",
+  "type": "stdio",
+  "allowed_extensions": [
+    "share-search@movie-handler.local"
+  ]
+}

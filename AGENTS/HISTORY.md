@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Share a search page from persistent operator Firefox
+- What: Added a manual Firefox unit, a click-to-share extension, native receiver and 15-minute exact-query lookup. Verified 50 real releases and 10 bot buttons.
+- Why: Retain the operator profile across restarts and use results explicitly shared from a signed-in search.
+- Files: deploy/{firefox,systemd}, src/rutracker_torrent_mcp/{shared_search,clients/rutracker,tools,config}.py, tests, README.md, .env.example, AGENTS/
+- Next: Obtain a signed add-on for permanent installation if needed. Topic and download calls still use the configured backend.
+
 ## 2026-12-27 · Test stock Firefox 162 through the bot search handler
 - What: Manual search showed 51 results. A temporary WebDriver adapter reached Cloudflare HTTP 403. The local fixture returned three releases and one eligible button.
 - Why: Check the same Firefox build through the MCP before changing production.

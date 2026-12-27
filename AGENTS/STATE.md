@@ -9,6 +9,14 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Now
 
+- **2026-12-27 · Persistent operator Firefox and manual page sharing.**
+  The signed-in profile moved to `/var/lib/rutracker-firefox/profile`.
+  Firefox 162.0.2 reopened with the account signed in. A new search for
+  `interstellar 2014` showed 51 matches. The temporary extension shared
+  the first 50 through Native Messaging. A clean local MCP returned all
+  50 without an upstream call and the installed Telegram handler composed
+  10 buttons with delivery stubbed. Reload the extension after browser
+  restarts (see AGENTS/ENV.md). Ordinary automated searches remain blocked.
 - **2026-12-27 · Stock Firefox 162.0.2 with and without WebDriver.**
   At 12:49 UTC the maintainer's signed-in Firefox on Xvfb `:99` showed
   **51 results** for `interstellar 2014` via the forum's search box.
@@ -128,8 +136,8 @@ movie_handler bot, via authenticated HTML scraping.
    [Cloudflare's diagnostic guidance](https://developers.cloudflare.com/cloudflare-challenges/troubleshooting/challenge-solve-issues/)
    for a support report. Keep any HAR and console logs private.
 2. Keep the Firefox backend opt-in. The stock WebDriver trial also failed
-   the live search. A browser version change alone is insufficient. The comparison used temporary browser
-   builds and GTK libraries. See `AGENTS/ENV.md` before deployment.
+   the live search. A browser version change alone is insufficient.
+   The comparison used temporary browser builds and GTK libraries. See `AGENTS/ENV.md` before deployment.
    Verify a fresh authenticated `search_torrents` with actual results before
    changing production. A public forum page or login redirect is insufficient.
    Stop the manual Chromium service when the operator is finished with it.

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     rutracker_proxy_url: str | None = None
     rutracker_base_url: str = "https://rutracker.org"
     rutracker_backend: Literal["curl", "playwright", "firefox"] = "curl"
+    rutracker_shared_search_path: Path | None = None
     rutracker_firefox_profile: Path = Path(".cache/firefox-profile")
     rutracker_browser_cdp_url: str = "http://127.0.0.1:9222"
     rutracker_browser_connect_timeout_seconds: float = 10.0
