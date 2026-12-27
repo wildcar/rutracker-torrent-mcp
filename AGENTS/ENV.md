@@ -7,7 +7,7 @@ specific to `rutracker-torrent-mcp`.
 
 ## Deploy target
 
-Bot host (`homesrv`), systemd unit under user `movie`, bound to `127.0.0.1:8767`
+Bot host (`r1117636`), systemd unit under user `movie`, bound to `127.0.0.1:8767`
 (HTTP+SSE behind the shared `MCP_AUTH_TOKEN`). Local dev runs over `stdio`.
 
 ## Env variables
@@ -54,6 +54,25 @@ uv run pytest && uv run ruff check && uv run mypy src
 uv run pytest -m integration                             # opt-in; needs real creds
 npx @modelcontextprotocol/inspector uv run python -m rutracker_torrent_mcp.server
 ```
+
+## Production browser updates
+
+Both launchers share one persistent profile. The bot host pins Chrome for Testing
+Stable separately from the Playwright package. Each unit has a host-local
+`chrome-stable.conf` under `/etc/systemd/system/<unit>.service.d/`.
+
+- `rutracker-torrent-mcp` sets `RUTRACKER_BROWSER_EXECUTABLE_PATH` to
+  `/opt/rutracker-chrome/<version>/chrome-linux64/chrome`.
+- `rutracker-browser` sets `PLAYWRIGHT_BROWSERS_PATH` to the corresponding
+  `/opt/rutracker-chrome/<version>`. The manual launcher picks the first match
+  in that directory, so keep exactly one build there.
+
+Stage a new stable build alongside the old one and check it with the installed
+Playwright on a temporary profile. Stop both browser launch paths before backing
+up the closed profile under `/var/backups/rutracker-browser/`. Update both
+drop-ins together, reload systemd, then start the MCP and verify a fresh search
+and the browser version on loopback. Keep the manual unit stopped by default.
+Roll back the profile together with the browser if a downgrade is needed.
 
 ## Manual browser login
 

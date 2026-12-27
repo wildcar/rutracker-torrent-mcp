@@ -22,8 +22,12 @@ movie_handler bot, via authenticated HTML scraping.
   is attached), then re-attaches on the next tool call.
 - Playwright mode keeps all protected requests inside one headful Chromium profile;
   missing auth returns `manual_auth_required`.
-- Production runs commit `370c14a` with loopback-only Xvfb/x11vnc/noVNC/CDP;
-  the persistent profile is authenticated. Verified 2026-08-13: exactly one tab
+- Production uses Chrome for Testing Stable 159.0.8154.112 with the existing
+  profile and loopback-only Xvfb/x11vnc/noVNC/CDP. The 2026-12-27 search opened
+  a single Cloudflare challenge tab and released the browser for manual checking.
+  The page kept looping after the upgrade, even with no active CDP connection
+  and a fresh `cf_clearance` write. Search recovery remains unconfirmed.
+  Verified 2026-08-13: exactly one tab
   before and after a browser restart, search + `.torrent` live through the MCP,
   and the MCP survives a browser restart without being restarted itself.
 - SOCKS5 egress through `45.131.185.170` is active on the bot host; its unit is
@@ -58,9 +62,8 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Next
 
-- Monitor session lifetime; solve challenges via the bot's «Пройти проверку»
-  button (or the SSH-tunnel fallback) when `manual_auth_required` /
-  `cloudflare_challenge` is returned.
+- Check the Cloudflare troubleshooting report and confirm a fresh MCP search
+  after a manual verification succeeds.
 - (when needed) Additional trackers under `clients/` (noname-club, kinozal).
 
 ## Open questions

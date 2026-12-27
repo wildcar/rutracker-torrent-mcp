@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Update the shared browser to Chrome for Testing Stable
+- What: Pinned both host launchers to 159.0.8154.112, backed up the closed 149 profile and verified the new browser via MCP.
+- Why: The noVNC challenge kept looping on Chrome 149. It still repeated on 159 with a writable profile and no connected CDP client.
+- Files: Host systemd drop-ins, AGENTS/{ENV,STATE,HISTORY}.md
+- Next: Verify search once the manual challenge succeeds.
+
 ## 2026-09-29 · Proxy flapping no longer restarts the MCP
 - What: host drop-in `proxy.conf` now `Wants=` (was `Requires=`) `rutracker-proxy.service`; re-pinned the proxy host key after the remote server was reinstalled.
 - Why: proxy failed host-key check ~15k times; `Requires=` restarted the MCP every ~5s, so bot searches hit reconnects / 60s timeouts.
