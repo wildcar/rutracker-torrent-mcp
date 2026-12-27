@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Test stock Firefox 162 through the bot search handler
+- What: Manual search showed 51 results. A temporary WebDriver adapter reached Cloudflare HTTP 403. The local fixture returned three releases and one eligible button.
+- Why: Check the same Firefox build through the MCP before changing production.
+- Files: AGENTS/{STATE,HISTORY}.md
+- Next: Keep Chromium in production until a supported browser integration returns fresh authenticated results.
+
 ## 2026-12-27 · Add Firefox as a separate backend and test search
 - What: Added a persistent Firefox profile and tests for all four tools. Live Playwright Firefox looped on Cloudflare. Stock Firefox reached login.
 - Why: Compare the same search URL and proxy with independent profiles. The legacy API does not provide the attached client's search.

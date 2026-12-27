@@ -9,6 +9,25 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Now
 
+- **2026-12-27 · Stock Firefox 162.0.2 with and without WebDriver.**
+  At 12:49 UTC the maintainer's signed-in Firefox on Xvfb `:99` showed
+  **51 results** for `interstellar 2014` via the forum's search box.
+  The captcha image had initially returned HTTP 522 from `static.rutracker.cc`.
+  Firefox already used the SSH SOCKS5 proxy on 127.0.0.1:1080 for that host.
+  At 12:50 UTC the deployed bot's direct search handler called production
+  Chromium MCP with the same query, limit 50 and a verified cache miss.
+  It returned `cloudflare_challenge`. An isolated Playwright Firefox 151
+  MCP also returned that code at 12:52 UTC.
+- At 12:55 UTC the deployed bot handler called an isolated streamable HTTP
+  MCP with a temporary Selenium 4.55.0 / geckodriver 0.37.1 page adapter.
+  Stock Firefox 162.0.2 on the same display and proxy with a fresh profile
+  received HTTP 403 (`cloudflare_challenge`) on the sorted tracker search.
+  The maintainer confirmed the manual check looped. The manual and driven
+  searches differed in profile, login state and request parameters, so
+  this does not isolate a cause. No browser session was transferred.
+  The same adapter against the local Dune fixture returned three results.
+  The handler built one button after non-admin size filtering. Telegram
+  delivery was stubbed. No production switch or WebDriver backend was shipped.
 - **2026-12-27 · RuTracker search is blocked by a Cloudflare challenge loop.**
   The maintainer passed locally in Chrome 157 on Windows. On Xvfb `:99` the loop
   reproduced in Chrome 149 and 159, including stock Chrome 159 with a clean
@@ -108,7 +127,8 @@ movie_handler bot, via authenticated HTML scraping.
    the time, Ray ID and error code from the failed widget. Follow
    [Cloudflare's diagnostic guidance](https://developers.cloudflare.com/cloudflare-challenges/troubleshooting/challenge-solve-issues/)
    for a support report. Keep any HAR and console logs private.
-2. Keep the Firefox backend opt-in. The comparison used temporary browser
+2. Keep the Firefox backend opt-in. The stock WebDriver trial also failed
+   the live search. A browser version change alone is insufficient. The comparison used temporary browser
    builds and GTK libraries. See `AGENTS/ENV.md` before deployment.
    Verify a fresh authenticated `search_torrents` with actual results before
    changing production. A public forum page or login redirect is insufficient.
