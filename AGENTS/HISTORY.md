@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Firefox passed Turnstile and both forums on Xvfb
+- What: Manual Firefox passed despite the software renderer warning. An uncached production Chrome search still returned cloudflare_challenge.
+- Why: Compare browsers on the same display and IPv4 without changing the production profile or bot routing.
+- Files: AGENTS/{STATE,HISTORY}.md
+- Next: Collect Chrome failure details for support and verify a fresh MCP search after manual recovery.
+
 ## 2026-12-27 · Hand off the Turnstile investigation
 - What: Reproduced the failure on Cloudflare's own diagnostic page in stock Chrome with the same public IPv4 as the working desktop.
 - Why: All four environment checks passed but the manual widget failed outside RuTracker too.

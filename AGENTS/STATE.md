@@ -19,11 +19,26 @@ movie_handler bot, via authenticated HTML scraping.
   It reported **Turnstile Failed Despite Passing All Checks**. Automation,
   clock, settings and connectivity checks passed. Xvfb uses Mesa llvmpipe
   and both Chrome versions disable WebGL. Its role in the failure is unknown.
-- The production Chrome profile and bot routing remain separate from the
-  temporary comparison. The manual `rutracker-browser.service` was still active
-  at 11:25 UTC and holds the shared profile until stopped.
-- Four tools live and tested: `search_torrents`, `get_torrent_file`,
-  `get_magnet_link`, `get_topic_info`.
+- **Firefox passed on the same display and IPv4.** On 2026-12-27 at 11:36 UTC
+  the maintainer passed the manual widget in stock Firefox 162.0.2 (temporary
+  profile as `movie` on Xvfb `:99`, no automation, SOCKS5 127.0.0.1:11080).
+  Cloudflare reported no automation, a synchronized clock, a reachable server
+  and **Generic or Software Graphics Renderer** under Browser Settings.
+  At 11:39 UTC the maintainer confirmed that both `rutracker.net` and
+  `rutracker.org` passed on `/forum/viewforum.php?f=1958`. Neither Xvfb nor
+  the renderer warning alone prevents a pass. The Chrome failure is unexplained.
+- At 11:35 UTC `rutracker.org/myip` confirmed IPv4 `48.103.191.128` on port
+  11080, consistent with Cloudflare's trace. Production port 1080 returned IPv6.
+  `rutracker.net/myip` returned HTTP 502 on 11080 (Ray `a708054ea86dc8f4-ARN`)
+  and timed out after 10 s on 1080. The forum on .net subsequently worked.
+- At 11:36:37–40 UTC a confirmed cache miss through the production MCP
+  (`search_torrents`, Interstellar 2014, min_seeders=3, limit=4) returned
+  `cloudflare_challenge`. MCP released CDP and left one search tab in the
+  manual `rutracker-browser.service`. Browser and bot settings are unchanged.
+- At 11:39 UTC the temporary Firefox service was stopped, its profile and
+  unpacked dependencies removed. The comparison Chrome expired at 11:35 UTC.
+  `rutracker-hel-check.service` is scheduled to expire at 11:54:16 UTC.
+  The manual production Chrome was still running.
 - Selectable `curl` and persistent Playwright backends are implemented.
 - The MCP owns Chromium: it spawns the browser as a plain subprocess serving the
   CDP port (run-browser.sh command line) at the first tool call, attaches over
@@ -75,20 +90,15 @@ movie_handler bot, via authenticated HTML scraping.
 
 ## Next
 
-1. **Test Firefox in the same noVNC session on `r1117636`.** Use a clean
-   temporary profile as `movie` on `:99`. Keep the bot and its Chrome profile
-   unchanged. Check the temporary services first. On 2026-12-27
-   `rutracker-chrome-hel.service` expires around 11:35 UTC and
-   `rutracker-hel-check.service` around 11:54 UTC. The latter provided loopback
-   SOCKS5 at `127.0.0.1:11080` using `/run/rutracker-hel-check/ipv4.json`.
-   Verify the comparison address at `https://rutracker.net/myip` before testing.
-   The production port 1080 usually returns IPv6. Use a fresh noVNC link if needed.
-2. Open `https://debug.challenges.cloudflare.com/` in Firefox. Have the
-   maintainer click once and record the widget result separately from the four
-   diagnostics. If successful, check `https://rutracker.net/forum/viewforum.php?f=1958`.
-   If it fails, save the error and time for support. No login is needed.
-3. Close the temporary test browser when done. Only a fresh, uncached
-   `search_torrents` result through the production MCP confirms recovery.
+1. Investigate the manual Chrome failure separately. If it persists, collect
+   the time, Ray ID and error code from the failed widget. Follow
+   [Cloudflare's diagnostic guidance](https://developers.cloudflare.com/cloudflare-challenges/troubleshooting/challenge-solve-issues/)
+   for a support report. Keep any HAR and console logs private.
+2. The Firefox comparison covered the public forum only. The production client
+   attaches to Chrome over CDP. Once the operator completes the challenge in
+   that browser, verify a fresh, uncached `search_torrents` through the MCP.
+   Only a successful search confirms recovery. Stop the manual browser service
+   when the operator is finished with it.
 - (when needed) Additional trackers under `clients/` (noname-club, kinozal).
 
 ## Open questions
