@@ -1,10 +1,11 @@
 """MCP tool implementations.
 
-Three tools:
+Four tools:
 
 - ``search_torrents(query, category=None, min_seeders=0, limit=10)``
 - ``get_torrent_file(topic_id)`` — returns the .torrent bytes base64-encoded
 - ``get_magnet_link(topic_id)``
+- ``get_topic_info(topic_id)``
 
 Captcha / login failures bubble up as structured :class:`ToolError` with
 a stable ``code`` so the calling bot can render a specific instruction
@@ -18,6 +19,7 @@ import base64
 
 import structlog
 
+from .clients import metainfo
 from .clients.rutracker import (
     CloudflareChallenge,
     LoginCaptchaRequired,
@@ -71,6 +73,12 @@ async def search_torrents_impl(
             log.info("rutracker.shared_search", count=len(shared.results))
             return shared
 
+    if ctx.index is not None and category is None:
+        try:
+            return await ctx.index.search(query, min_seeders, limit)
+        except RutrackerError as exc:
+            return SearchTorrentsResponse(error=ToolError(code="upstream_error", message=str(exc)))
+
     cache_args = {"q": query, "c": category, "ms": min_seeders, "l": limit}
     cache_key = ctx.cache.make_key("search_torrents", cache_args)
     if (cached := await ctx.cache.get(cache_key)) is not None:
@@ -120,12 +128,22 @@ async def get_torrent_file_impl(ctx: AppContext, topic_id: int) -> GetTorrentFil
             )
         )
 
+    release = await ctx.index.topic(topic_id, refresh=True) if ctx.index else None
     cache_key = ctx.cache.make_key("get_torrent_file", {"t": topic_id})
+    if release:
+        cache_key += ":" + release.info_hash
     if (cached := await ctx.cache.get(cache_key)) is not None:
         return GetTorrentFileResponse.model_validate(cached)
 
     try:
-        filename, content = await ctx.rutracker.download_torrent(topic_id)
+        if release:
+            filename, content = await metainfo.download(
+                release, peers=ctx.settings.rutracker_peer_metadata
+            )
+        else:
+            filename, content = await ctx.rutracker.download_torrent(topic_id)
+    except metainfo.TorrentUnavailable as exc:
+        return GetTorrentFileResponse(error=ToolError(code="torrent_unavailable", message=str(exc)))
     except (
         CloudflareChallenge,
         LoginCaptchaRequired,
@@ -164,6 +182,9 @@ async def get_magnet_link_impl(ctx: AppContext, topic_id: int) -> GetMagnetLinkR
                 code="invalid_argument", message="`topic_id` must be a positive integer."
             )
         )
+
+    if ctx.index and (release := await ctx.index.topic(topic_id)):
+        return GetMagnetLinkResponse(magnet=MagnetLink(topic_id=topic_id, magnet=release.magnet))
 
     cache_key = ctx.cache.make_key("get_magnet_link", {"t": topic_id})
     if (cached := await ctx.cache.get(cache_key)) is not None:
@@ -207,6 +228,11 @@ async def get_topic_info_impl(ctx: AppContext, topic_id: int) -> GetTopicInfoRes
             error=ToolError(
                 code="invalid_argument", message="`topic_id` must be a positive integer."
             )
+        )
+
+    if ctx.index and (release := await ctx.index.topic(topic_id)):
+        return GetTopicInfoResponse(
+            topic=TopicInfo.model_validate(release.row, from_attributes=True)
         )
 
     cache_key = ctx.cache.make_key("get_topic_info", {"t": topic_id})

@@ -32,6 +32,8 @@ _SUPPORTED_TRANSPORTS: Final[frozenset[str]] = frozenset({"stdio", "sse", "strea
 
 def _configure_logging() -> None:
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(message)s")
+    # HTTPX request lines contain the search text and torrent hashes.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.processors.add_log_level,
@@ -71,7 +73,7 @@ def build_server(ctx: AppContext) -> FastMCP:
         return await get_torrent_file_impl(ctx, topic_id)
 
     async def get_magnet_link(topic_id: int) -> GetMagnetLinkResponse:
-        """Return the magnet link parsed from the topic page."""
+        """Return the magnet link for a RuTracker topic."""
         return await get_magnet_link_impl(ctx, topic_id)
 
     async def get_topic_info(topic_id: int) -> GetTopicInfoResponse:

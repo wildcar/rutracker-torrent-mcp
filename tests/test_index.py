@@ -1,0 +1,211 @@
+"""Public search and .torrent resolution with no forum credentials."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from bencode2 import bdecode, bencode
+
+from rutracker_torrent_mcp.config import Settings
+from rutracker_torrent_mcp.context import build_app_context
+from rutracker_torrent_mcp.tools import (
+    get_magnet_link_impl,
+    get_topic_info_impl,
+    get_torrent_file_impl,
+    search_torrents_impl,
+)
+
+INDEX = "https://index.test"
+URL = INDEX + "/api/v1.0/torrents"
+INFO = {b"name": b"film.mkv", b"length": 1234, b"piece length": 16384, b"pieces": b"x" * 20}
+
+
+def digest(info: dict[bytes, Any]) -> str:
+    return hashlib.sha1(bencode(info)).hexdigest().upper()
+
+
+def row(topic: int = 12, info: dict[bytes, Any] = INFO, **kwargs: Any) -> dict[str, Any]:
+    return {
+        "tracker": "rutracker",
+        "url": f"https://rutracker.net/forum/viewtopic.php?t={topic}",
+        "magnet": f"magnet:?xt=urn:btih:{digest(info).lower()}&tr=https://bad.test",
+        "size": 1234,
+        "sid": 20,
+        "pir": 3,
+        "createTime": "2023-01-02T03:04:05",
+        "updateTime": "2026-10-10",
+        "title": "Синтел / Sintel [2010] 1080p HDR",
+        **kwargs,
+    }
+
+
+@pytest.fixture
+def indexed(settings: Settings) -> Settings:
+    settings.rutracker_index_urls = [INDEX]
+    return settings
+
+
+@respx.mock
+async def test_search_dedup_validation_and_restart(indexed: Settings) -> None:
+    indexed.rutracker_index_urls.append("https://backup.test")
+    primary = respx.get(URL, params={"search": "Синтел", "tracker": "rutracker"}).respond(
+        json=[
+            row(12, sid=500, updateTime="2025"),
+            row(13, seeders=40, peers=5),
+            row(14, sid=1),
+            row(15, title="Sintel 2011", sid=200),
+            row(16, tracker="other"),
+            row(17, magnet="magnet:?xt=urn:btih:bad"),
+            row(18, url="https://bad.test/forum/viewtopic.php?t=18"),
+            row(19, size=-1),
+            None,
+        ]
+    )
+    respx.get("https://backup.test/api/v1.0/torrents").respond(json=[row()])
+    async with build_app_context(indexed) as ctx:
+        first = await search_torrents_impl(ctx, "  Синтел   2010 ", min_seeders=2)
+        assert [r.topic_id for r in first.results] == [13, 12]
+        assert first.results[0].leechers == 5
+        second = first.results[1]
+        assert second.hdr and second.quality == "1080p" and second.seeders == 20
+        assert second.registered_at == "2023-01-02"
+        assert second.url == "https://rutracker.org/forum/viewtopic.php?t=12"
+        assert not {"authorization", "cookie"} & set(primary.calls[0].request.headers)
+    async with build_app_context(indexed) as ctx:
+        again = await search_torrents_impl(ctx, "синтел", limit=1)
+        assert again.results[0].topic_id == 15
+        assert primary.call_count == 1
+        topic = (await get_topic_info_impl(ctx, 12)).topic
+        assert topic and topic.title == second.title
+        link = (await get_magnet_link_impl(ctx, 12)).magnet
+        assert link and digest(INFO) in link.magnet and "bad.test" not in link.magnet
+
+
+@respx.mock
+async def test_stale_on_outage_and_empty(indexed: Settings) -> None:
+    indexed.cache_ttl_search_seconds = 0
+    respx.get(URL).mock(
+        side_effect=[
+            httpx.Response(200, json=[row()]),
+            httpx.ReadTimeout("offline"),
+            httpx.Response(200, text="invalid"),
+            httpx.Response(200, json=[]),
+        ]
+    )
+    async with build_app_context(indexed) as ctx:
+        first = await search_torrents_impl(ctx, "Sintel")
+        assert first.results
+        assert await search_torrents_impl(ctx, "Sintel") == first
+        failure = await search_torrents_impl(ctx, "Unknown")
+        assert failure.error and failure.error.code == "upstream_error"
+        empty = await search_torrents_impl(ctx, "Unknown")
+        assert not empty.results and empty.error is None
+
+
+@respx.mock
+async def test_one_index_down_and_backup_cache(indexed: Settings) -> None:
+    indexed.rutracker_index_urls.append("https://backup.test")
+    respx.get(URL).respond(503)
+    respx.get("https://backup.test/api/v1.0/torrents").respond(json=[row()])
+    respx.get(f"https://itorrents.net/torrent/{digest(INFO)}.torrent").respond(
+        content=bencode({b"info": {**INFO, b"name": b"wrong"}})
+    )
+    second = respx.get("https://torrage.info/torrent.php", params={"h": digest(INFO)}).respond(
+        content=bencode(
+            {b"info": INFO, b"url-list": [b"https://bad.test"], b"announce": b"https://bad.test"}
+        )
+    )
+    async with build_app_context(indexed) as ctx:
+        assert (await search_torrents_impl(ctx, "Sintel")).results
+        assert not second.called
+        result = await get_torrent_file_impl(ctx, 12)
+        assert result.file
+        raw = base64.b64decode(result.file.content_base64)
+        assert b"bad.test" not in raw and bdecode(raw)[b"info"] == INFO
+        assert result.file.size_bytes == len(raw)
+        assert await get_torrent_file_impl(ctx, 12) == result
+        assert second.call_count == 1
+
+
+@respx.mock
+async def test_changed_hash_invalidates_file(indexed: Settings) -> None:
+    indexed.cache_ttl_search_seconds = 0
+    updated = {**INFO, b"name": b"new.mkv"}
+    lookup = respx.get(URL).respond(json=[row()])
+    for info in (INFO, updated):
+        respx.get(f"https://itorrents.net/torrent/{digest(info)}.torrent").respond(
+            content=bencode({b"info": info})
+        )
+    async with build_app_context(indexed) as ctx:
+        await search_torrents_impl(ctx, "Sintel")
+        first = await get_torrent_file_impl(ctx, 12)
+        lookup.respond(json=[row(info=updated, updateTime="2026-12-27")])
+        second = await get_torrent_file_impl(ctx, 12)
+        assert first.file and second.file and first.file != second.file
+        link = (await get_magnet_link_impl(ctx, 12)).magnet
+        assert link and digest(updated) in link.magnet
+
+
+@respx.mock
+async def test_truncation_and_cache_miss(indexed: Settings) -> None:
+    respx.get(URL).respond(json=[row()])
+    respx.get(f"https://itorrents.net/torrent/{digest(INFO)}.torrent").respond(
+        content=b"d4:infod4:name"
+    )
+    respx.get("https://torrage.info/torrent.php").respond(404)
+    async with build_app_context(indexed) as ctx:
+        await search_torrents_impl(ctx, "Sintel")
+        failure = await get_torrent_file_impl(ctx, 12)
+        assert failure.error and failure.error.code == "torrent_unavailable"
+        assert (await get_magnet_link_impl(ctx, 12)).magnet
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {b"name": b"../x"},
+        {b"pieces": b""},
+        {b"private": 1},
+        {b"name.utf-8": b".."},
+        {b"files": [{b"length": 1234, b"path": [b"..", b"x"]}]},
+    ],
+)
+@respx.mock
+async def test_reject_unsafe_metadata(indexed: Settings, changes: dict[bytes, Any]) -> None:
+    info = {**INFO, **changes}
+    if b"files" in info:
+        del info[b"length"]
+    respx.get(URL).respond(json=[row(info=info)])
+    respx.get(f"https://itorrents.net/torrent/{digest(info)}.torrent").respond(
+        content=bencode({b"info": info})
+    )
+    async with build_app_context(indexed) as ctx:
+        await search_torrents_impl(ctx, "Sintel")
+        failure = await get_torrent_file_impl(ctx, 12)
+        assert failure.error and failure.error.code == "upstream_error"
+
+
+@respx.mock
+async def test_peer_metadata_before_last_cache(
+    indexed: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from rutracker_torrent_mcp.clients import metainfo
+
+    indexed.rutracker_peer_metadata = True
+    worker = AsyncMock(return_value=bencode({b"info": INFO}))
+    monkeypatch.setattr(metainfo, "_peer_metadata", worker)
+    respx.get(URL).respond(json=[row()])
+    respx.get(f"https://itorrents.net/torrent/{digest(INFO)}.torrent").respond(404)
+    async with build_app_context(indexed) as ctx:
+        await search_torrents_impl(ctx, "Sintel")
+        result = await get_torrent_file_impl(ctx, 12)
+        assert result.file
+        worker.assert_awaited_once_with(digest(INFO))
+        assert bdecode(base64.b64decode(result.file.content_base64))[b"info"] == INFO

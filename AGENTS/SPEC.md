@@ -7,8 +7,8 @@ contract lives in `../AGENTS/SPEC.md`; this document is repo-local.
 
 Expose rutracker.org to the movie_handler system as MCP tools: free-text torrent
 search, `.torrent` download (base64), magnet-link lookup, and lightweight topic
-metadata. Free-text search uses the forum HTML. The separate v1 API provides lookups by
-identifier. All four tools use an authenticated cookie session. Priority 4; port 8767.
+metadata. Free-text search uses optional video indexes or forum HTML. The separate v1 API provides lookups by
+identifier. Forum requests use an authenticated cookie session. Priority 4; port 8767.
 
 The download key the rest of the system uses is the composite `media_id`
 `rt-<topic_id>` — this server only deals in raw `topic_id` (int).
@@ -64,6 +64,27 @@ title → match against `movie-metadata-mcp`). Selectors: `a#topic-title` /
 `h1.maintitle a` for the (required) title; trailing `a[href*="viewforum.php?f="]`
 breadcrumb for forum id/name; best-effort size + upload date. Missing title →
 `not_found`. Cached at the search TTL (titles rarely change).
+
+## Autonomous video search
+
+With `RUTRACKER_INDEX_URLS` configured, unscoped searches query JacRed
+Native JSON endpoints over HTTPS using only the title and tracker name.
+Strip a trailing release year for lookup and filter locally. Accept only
+RuTracker topic URLs and v1 info hashes. Deduplicate topics by update date.
+Seed counts are snapshots. Missing forum metadata remains unset.
+An unsuccessful refresh may reuse a previous result for up to seven days.
+Keep the topic metadata and hash in SQLite across restarts. An indexed
+topic supplies get_topic_info and a canonical magnet without forum access.
+The explicit manual share is a legacy override. Scoped searches, unknown
+topics and deployments without indexes keep the authenticated backend.
+
+Fetch indexed .torrent files only on request, from HTTPS metadata caches
+and optionally peers via BEP 9. Use a short-lived worker with automatic
+management and piece requests disabled. Never download media on the MCP host.
+Validate the info hash and paths, discard external trackers and web seeds,
+and key cached files by hash. On cache miss return `torrent_unavailable`
+for a possible magnet fallback. Unsafe metadata must fail closed.
+No account data is sent to indexes or metadata caches.
 
 ## Manual Firefox search sharing
 

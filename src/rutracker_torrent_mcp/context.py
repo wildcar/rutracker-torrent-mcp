@@ -9,6 +9,7 @@ from typing import Any, Protocol
 
 from .cache import SQLiteCache
 from .clients.browser import PlaywrightRutrackerClient
+from .clients.index import VideoIndex
 from .clients.rutracker import RutrackerClient
 from .config import Settings
 
@@ -34,6 +35,7 @@ class AppContext:
     settings: Settings
     cache: SQLiteCache
     rutracker: RutrackerClientProtocol
+    index: VideoIndex | None = None
 
 
 @asynccontextmanager
@@ -69,10 +71,13 @@ async def build_app_context(settings: Settings) -> AsyncIterator[AppContext]:
             cookies_path=settings.rutracker_cookies_path,
             proxy_url=settings.rutracker_proxy_url,
         )
+    index = None
+    if settings.rutracker_index_urls:
+        index = VideoIndex(settings.rutracker_index_urls, cache, settings.cache_ttl_search_seconds)
     # Browsers start lazily, so MCP startup does not depend on the display.
     await client.open()
     try:
-        yield AppContext(settings=settings, cache=cache, rutracker=client)
+        yield AppContext(settings=settings, cache=cache, rutracker=client, index=index)
     finally:
         await client.aclose()
         await cache.close()

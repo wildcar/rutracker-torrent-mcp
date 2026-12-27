@@ -1,8 +1,40 @@
 # rutracker-torrent-mcp
 
 MCP server that searches **rutracker.org** and downloads `.torrent` files.
-Search uses the authenticated forum page. The v1 API's lookups by topic ID
+Video search can use public indexes without signing in. The original backend uses the authenticated forum page. The v1 API's lookups by topic ID
 or hash do not provide this free-text search.
+
+## Browser-free video search
+
+```bash
+uv sync --frozen --extra peers
+export RUTRACKER_INDEX_URLS='["https://jac.black","https://jr.maxvol.pro"]'
+export RUTRACKER_PEER_METADATA=true
+uv run --extra peers python -m rutracker_torrent_mcp.server
+```
+
+The [JacRed Native API](https://github.com/jacred-fdb/jacred/blob/main/docs/api-reference/native.mdx)
+receives the title and tracker name. Configure trusted endpoints only.
+They supply the topic-to-hash mapping. The video catalog can be incomplete,
+and seeder counts and updates can lag behind RuTracker. We keep canonical
+RuTracker URLs, prefer the latest update per topic and filter by year locally.
+Successful results remain available for seven days during outages. Both
+indexes failing on a new title returns an upstream error. A scoped search
+or a pasted topic absent from the local index still uses the forum backend.
+
+After selection, `get_torrent_file` requests metadata by hash from
+[iTorrents](https://itorrents.net/), optionally peers, then
+[Torrage](https://torrage.info/). The optional [BEP 9](https://www.bittorrent.org/beps/bep_0009.html)
+worker contacts trackers, DHT and peers directly, exposing this host's IP
+and the requested hash. It runs in a separate process with file downloads
+disabled. Leave `RUTRACKER_PEER_METADATA` off to use HTTPS caches only.
+Search and metadata requests carry no forum credentials.
+
+The returned .torrent keeps the verified info dictionary and uses known
+public trackers and the canonical topic URL. It has no account passkey.
+If no source supplies matching metadata, `torrent_unavailable` lets the bot
+request the indexed magnet for a new download. Unsafe file paths are rejected.
+Set `RUTRACKER_INDEX_URLS=[]` to return to forum access for all tools.
 
 ## Tools
 
@@ -16,7 +48,7 @@ registered date, parsed quality (`1080p`, `2160p`, `WEB-DL`, …), and an
 
 ### `get_torrent_file(topic_id)`
 
-Downloads the `.torrent` via `/forum/dl.php?t=...`. Returns the raw bytes
+In forum mode, downloads the `.torrent` via `/forum/dl.php?t=...`. Returns the raw bytes
 **base64-encoded** along with the filename the tracker suggests. An
 authenticated session is required; if the current cookie expired the client
 relogins once and retries. This applies both to login-page responses and to
@@ -24,7 +56,7 @@ HTTP `401`/`403`, which rutracker uses for missing or expired sessions.
 
 ### `get_magnet_link(topic_id)`
 
-Parses the magnet link off the topic page.
+Returns the indexed magnet or parses the link from the topic page.
 
 ### `get_topic_info(topic_id)`
 
@@ -132,8 +164,8 @@ and never loops.
 
 | Name | Required | Default | Notes |
 |---|:-:|---|---|
-| `RUTRACKER_LOGIN` | ✅ | — | rutracker username. |
-| `RUTRACKER_PASSWORD` | ✅ | — | rutracker password. |
+| `RUTRACKER_LOGIN` | forum | — | rutracker username. |
+| `RUTRACKER_PASSWORD` | forum | — | rutracker password. |
 | `RUTRACKER_COOKIES_PATH` |  | `.cache/cookies.json` | Persisted cookie jar. |
 | `RUTRACKER_PROXY_URL` |  | — | Optional SOCKS5/HTTP proxy. |
 | `RUTRACKER_BASE_URL` |  | `https://rutracker.org` | Override to a mirror if needed. |

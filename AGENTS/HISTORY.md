@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-27 · Autonomous RuTracker video lookup
+- What: Added JacRed search, persistent topic mapping, verified torrent caches and optional BEP 9 metadata. Tested five live titles and peer recovery.
+- Why: Both tracker.php and dl.php required interactive verification. The JSON v1 service was unavailable.
+- Files: src/rutracker_torrent_mcp/, tests/test_index.py, deploy/systemd/, pyproject.toml, uv.lock, .env.example, README.md, AGENTS/
+- Next: Verify production MCP and monitor index coverage.
+
 ## 2026-12-27 · Share a search page from persistent operator Firefox
 - What: Added a manual Firefox unit, a click-to-share extension, native receiver and 15-minute exact-query lookup. Verified 50 real releases and 10 bot buttons.
 - Why: Retain the operator profile across restarts and use results explicitly shared from a signed-in search.

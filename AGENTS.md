@@ -14,7 +14,7 @@ repo, **this** file and `AGENTS/` are the source of truth.
 ## Project
 
 **rutracker-torrent-mcp** (priority 4, port 8767) — an MCP server that searches
-**rutracker.org** and fetches `.torrent` files / magnet links. Free-text search uses
+**rutracker.org** and fetches `.torrent` files / magnet links. Free-text video search uses configured JacRed indexes or
 the forum HTML (`selectolax`) over a persisted,
 authenticated cookie session. Four tools: `search_torrents`, `get_torrent_file`,
 `get_magnet_link`, `get_topic_info`. Consumed by the Telegram bot; coordinates with

@@ -27,6 +27,10 @@ class SQLiteCache:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = await aiosqlite.connect(self._path)
         await self._conn.executescript(_SCHEMA)
+        # Queries and per-topic entries otherwise accumulate after their last read.
+        await self._conn.execute(
+            "DELETE FROM cache WHERE expires_at <= ?", (datetime.now(UTC).isoformat(),)
+        )
         await self._conn.commit()
 
     async def close(self) -> None:
@@ -56,11 +60,17 @@ class SQLiteCache:
         return decoded
 
     async def set(self, key: str, value: dict[str, Any], ttl_seconds: int) -> None:
+        await self.set_many({key: value}, ttl_seconds)
+
+    async def set_many(self, entries: dict[str, dict[str, Any]], ttl_seconds: int) -> None:
         if self._conn is None:
             raise RuntimeError("SQLiteCache.open() must be awaited before use.")
         expires = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
-        await self._conn.execute(
+        await self._conn.executemany(
             "INSERT OR REPLACE INTO cache(key, value_json, expires_at) VALUES (?, ?, ?)",
-            (key, json.dumps(value, ensure_ascii=False), expires.isoformat()),
+            [
+                (key, json.dumps(value, ensure_ascii=False), expires.isoformat())
+                for key, value in entries.items()
+            ],
         )
         await self._conn.commit()

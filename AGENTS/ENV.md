@@ -10,12 +10,30 @@ specific to `rutracker-torrent-mcp`.
 Bot host (`r1117636`), systemd unit under user `movie`, bound to `127.0.0.1:8767`
 (HTTP+SSE behind the shared `MCP_AUTH_TOKEN`). Local dev runs over `stdio`.
 
+## Indexed deployment
+
+Use the example `deploy/systemd/rutracker-torrent-mcp-index.conf` only with
+trusted JacRed instances. The optional peers extra must be included on each
+production sync. The unit disables the manual search snapshot so every
+ordinary result has a stored hash. Other browser settings remain available
+for scoped searches and unknown topic links.
+
+```bash
+sudo -u movie /usr/local/bin/uv sync --directory /opt/rutracker-torrent-mcp --frozen --no-dev --extra peers
+sudo /usr/bin/install -m 644 /opt/rutracker-torrent-mcp/deploy/systemd/rutracker-torrent-mcp-index.conf /etc/systemd/system/rutracker-torrent-mcp.service.d/index.conf
+sudo /usr/bin/systemctl daemon-reload
+sudo /usr/bin/systemctl restart rutracker-torrent-mcp.service
+```
+
+For rollback move only `index.conf` outside the drop-in directory and repeat
+the last two commands. No cookie, profile or cache migration is required.
+
 ## Env variables
 
 | Name | Required | Default | Notes |
 |---|:-:|---|---|
-| `RUTRACKER_LOGIN` | ✅ | — | rutracker username. |
-| `RUTRACKER_PASSWORD` | ✅ | — | rutracker password. |
+| `RUTRACKER_LOGIN` | forum | — | rutracker username. |
+| `RUTRACKER_PASSWORD` | forum | — | rutracker password. |
 | `RUTRACKER_COOKIES_PATH` |  | `.cache/cookies.json` | Persisted `bb_session` cookie jar (JSON). Manual captcha-recovery drop point — see `MEMORY.md`. |
 | `RUTRACKER_PROXY_URL` |  | — | Optional SOCKS5/HTTP proxy if the host can't reach rutracker directly. |
 | `RUTRACKER_BASE_URL` |  | `https://rutracker.org` | Override to a mirror (`.net`/`.nl`) only as a fallback. |
