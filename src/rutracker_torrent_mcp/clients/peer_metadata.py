@@ -64,7 +64,7 @@ def resolve(info_hash: str, directory: str) -> bytes:
                 torrent = handle.torrent_file()
                 if torrent is None:
                     raise ValueError("Missing metadata")
-                info = torrent.info_section()
+                info: bytes = torrent.info_section()
                 if hashlib.sha1(info).hexdigest().upper() != info_hash:
                     raise ValueError("Mismatched metadata")
                 return b"d4:info" + info + b"e"

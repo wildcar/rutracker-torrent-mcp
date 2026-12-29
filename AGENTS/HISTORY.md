@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-29 · Fix mypy in CI
+- What: Annotated the libtorrent metadata as `bytes`.
+- Why: CI installs without the `peers` extra, so mypy saw `Any` and failed every push since 2026-12-27.
+- Files: src/rutracker_torrent_mcp/clients/peer_metadata.py, AGENTS/{HISTORY,MEMORY}.md
+- Next: None.
+
 ## 2026-12-29 · Rate-limited fallback index
 - What: `RUTRACKER_FALLBACK_INDEX_URL` (jac-red.ru) is asked only after an empty or failed search. Spaced, cached for 6 h, silenced for 30 min after a failure.
 - Why: jr.maxvol.pro is the only working index, and jac-red.ru times out under frequent requests.

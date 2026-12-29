@@ -24,3 +24,7 @@ agreements live in `../AGENTS/MEMORY.md` — don't duplicate them here.
 - **Topic-page size parsing must stay label-anchored.** Use `_SIZE_LABELED_RE`
   (token after `Размер:`/`Size:`) on the topic page; a whole-page regex matches stray
   `<input size=5>`-style tokens and returns garbage sizes.
+- **CI has no `libtorrent`.** It syncs without the `peers` extra, so a local venv with
+  that extra can pass mypy while CI fails. Reproduce CI in a separate environment:
+  `UV_PROJECT_ENVIRONMENT=<temp dir> uv sync --frozen`, then run the checks with
+  the same variable set.
