@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import re
 import time
@@ -26,10 +27,31 @@ _WORD = re.compile(r"\w+")
 _STALE_TTL = 7 * 86400
 BACKUP = "udp://tracker.opentrackr.org:1337/announce"
 ANNOUNCE = "http://bt.t-ru.org/ann?magnet"
+# A magnet without a known topic still needs a numeric id for the tools.
+# Real topic ids have seven digits, so this range cannot collide with them.
+SYNTHETIC_TOPIC_BASE = 10**14
+_MAX_MAGNET = 8192
 
 
 def _words(text: str) -> set[str]:
     return set(_WORD.findall(text.casefold().replace("ё", "е")))
+
+
+def _parse_magnet(uri: str) -> tuple[str, str]:
+    """``(info hash, display name)`` of a v1 magnet, ValueError otherwise."""
+    if len(uri) > _MAX_MAGNET:
+        raise ValueError("Magnet link is too long.")
+    parts = urlsplit(uri.strip())
+    query = parse_qs(parts.query)
+    xt = [x for x in query.get("xt", []) if x.lower().startswith("urn:btih:")]
+    if parts.scheme != "magnet" or len(xt) != 1:
+        raise ValueError("Expected a magnet link with one v1 info hash.")
+    digest = xt[0].split(":")[-1].upper()
+    if re.fullmatch("[A-Z2-7]{32}", digest):
+        digest = base64.b32decode(digest).hex().upper()
+    if not re.fullmatch("[0-9A-F]{40}", digest):
+        raise ValueError("Invalid info hash in the magnet link.")
+    return digest, " ".join(query.get("dn", [""])[0].split())[:2048]
 
 
 class Release(BaseModel):
@@ -141,12 +163,49 @@ class VideoIndex:
         if not item:
             return None
         release = Release.model_validate(item)
-        if refresh:
+        # A registered magnet has no query to refresh by.
+        if refresh and release.query:
             try:
                 rows = await self._search(release.query)
             except RutrackerError:
                 return release
             return next((r for r in rows if r.row.topic_id == topic_id), release)
+        return release
+
+    async def register(self, magnet: str, topic_id: int | None = None) -> Release:
+        """Remember a pasted magnet so the topic tools work without the forum.
+
+        Without a topic id, look the release up by name and match the hash.
+        An unknown release gets a synthetic id derived from the hash.
+        """
+        info_hash, title = _parse_magnet(magnet)
+        if topic_id is None:
+            name = re.split(r"\s+/\s+|[\[(]", title)[0].strip()
+            try:
+                rows = await self._search(name) if name else []
+            except RutrackerError:
+                rows = []
+            if found := next((r for r in rows if r.info_hash == info_hash), None):
+                return found
+            topic_id = SYNTHETIC_TOPIC_BASE + int(info_hash[:11], 16)
+        known = await self.topic(topic_id)
+        if known and known.info_hash == info_hash:
+            return known
+        title = title or (known.row.title if known else f"Magnet {info_hash[:8]}")
+        release = Release(
+            row=TorrentSearchResult(
+                topic_id=topic_id,
+                title=title,
+                url=""
+                if topic_id >= SYNTHETIC_TOPIC_BASE
+                else f"https://rutracker.org/forum/viewtopic.php?t={topic_id}",
+                **_release_hints(title),
+            ),
+            info_hash=info_hash,
+            updated=time.time(),
+            query="",
+        )
+        await self.cache.set(f"index.topic:{topic_id}", release.model_dump(), _STALE_TTL)
         return release
 
     async def _search(self, query: str) -> list[Release]:

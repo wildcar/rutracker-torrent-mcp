@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-29 · Register pasted magnets
+- What: New `register_magnet` tool. Topic tools answer `topic_not_indexed` for unknown topics when indexes are configured.
+- Why: The forum answers with an endless Cloudflare challenge, and a magnet already holds the hash and title.
+- Files: src/rutracker_torrent_mcp/{clients/index,tools,server}.py, tests/test_index.py, README.md, AGENTS/
+- Next: Find a source that maps topic ids to hashes.
+
 ## 2026-12-29 · Find titles that mix scripts
 - What: An empty index search retries with the longest word and matches the other words locally. Live: «Мамма MIA! 2008» 0 → 14 releases, first .torrent verified.
 - Why: The card title «Мамма MIA!» is part Cyrillic, part Latin. JacRed matches the whole phrase, so the bot reported no torrents.

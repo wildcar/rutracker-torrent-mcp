@@ -17,6 +17,7 @@ from rutracker_torrent_mcp.tools import (
     get_magnet_link_impl,
     get_topic_info_impl,
     get_torrent_file_impl,
+    register_magnet_impl,
     search_torrents_impl,
 )
 
@@ -125,6 +126,45 @@ async def test_mixed_script_title_falls_back_to_one_word(indexed: Settings) -> N
         assert {r.topic_id for r in undated.results} == {12, 14}
         assert exact.call_count == word.call_count == 1
         assert not (await search_torrents_impl(ctx, "Unknown")).results
+
+
+@respx.mock
+async def test_registered_magnet_needs_no_forum(indexed: Settings) -> None:
+    lookup = respx.get(URL).respond(json={})
+    respx.get(f"https://itorrents.net/torrent/{digest(INFO)}.torrent").respond(
+        content=bencode({b"info": INFO})
+    )
+    magnet = (
+        f"magnet:?xt=urn:btih:{digest(INFO)}&tr=http%3A%2F%2Fbad.test&dn=Sintel%20%2F%20X%20[2010]"
+    )
+    async with build_app_context(indexed) as ctx:
+        for tool in (get_topic_info_impl, get_torrent_file_impl, get_magnet_link_impl):
+            unknown = await tool(ctx, 77)
+            assert unknown.error and unknown.error.code == "topic_not_indexed"
+
+        linked = (await register_magnet_impl(ctx, magnet, 77)).topic
+        assert linked and (linked.topic_id, linked.title) == (77, "Sintel / X [2010]")
+        assert not lookup.called
+        assert (await get_topic_info_impl(ctx, 77)).topic == linked
+        assert (await get_torrent_file_impl(ctx, 77)).file
+
+        alone = (await register_magnet_impl(ctx, magnet)).topic
+        assert alone and alone.topic_id >= 10**14 and alone.url == ""
+        assert lookup.calls[0].request.url.params["search"] == "Sintel"
+        file = (await get_torrent_file_impl(ctx, alone.topic_id)).file
+        assert file and b"bad.test" not in base64.b64decode(file.content_base64)
+
+
+@respx.mock
+async def test_magnet_alone_finds_its_topic(indexed: Settings) -> None:
+    respx.get(URL).respond(json=[row(12, info={**INFO, b"name": b"other"}), row(13)])
+    b32 = base64.b32encode(bytes.fromhex(digest(INFO))).decode()
+    async with build_app_context(indexed) as ctx:
+        topic = (await register_magnet_impl(ctx, f"magnet:?xt=urn:btih:{b32}&dn=Sintel")).topic
+        assert topic and topic.topic_id == 13
+        for bad in ("magnet:?dn=x", "magnet:?xt=urn:btih:12", "https://x.test/?xt=urn:btih:1"):
+            error = (await register_magnet_impl(ctx, bad)).error
+            assert error and error.code == "invalid_argument"
 
 
 @respx.mock

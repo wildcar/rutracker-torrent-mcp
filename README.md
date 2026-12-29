@@ -20,7 +20,8 @@ and seeder counts and updates can lag behind RuTracker. We keep canonical
 RuTracker URLs, prefer the latest update per topic and filter by year locally.
 Successful results remain available for seven days during outages. Both
 indexes failing on a new title returns an upstream error. A scoped search
-or a pasted topic absent from the local index still uses the forum backend.
+still uses the forum backend. A topic absent from the local index returns
+`topic_not_indexed`: pass its magnet to `register_magnet`.
 
 After selection, `get_torrent_file` requests metadata by hash from
 [iTorrents](https://itorrents.net/), optionally peers, then

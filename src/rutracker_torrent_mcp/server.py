@@ -1,4 +1,4 @@
-"""MCP entrypoint: registers the four torrent tools and starts the transport."""
+"""MCP entrypoint: registers the five torrent tools and starts the transport."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from .tools import (
     get_magnet_link_impl,
     get_topic_info_impl,
     get_torrent_file_impl,
+    register_magnet_impl,
     search_torrents_impl,
 )
 
@@ -80,10 +81,15 @@ def build_server(ctx: AppContext) -> FastMCP:
         """Return title, forum, size and upload date for `topic_id`. No .torrent fetch."""
         return await get_topic_info_impl(ctx, topic_id)
 
+    async def register_magnet(magnet: str, topic_id: int | None = None) -> GetTopicInfoResponse:
+        """Make a pasted magnet available to the topic tools. Returns its topic_id and title."""
+        return await register_magnet_impl(ctx, magnet, topic_id)
+
     mcp.tool()(search_torrents)
     mcp.tool()(get_torrent_file)
     mcp.tool()(get_magnet_link)
     mcp.tool()(get_topic_info)
+    mcp.tool()(register_magnet)
     return mcp
 
 

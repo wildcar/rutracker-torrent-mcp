@@ -56,6 +56,13 @@ decoded `size_bytes`. Requires an authed session. `topic_id <= 0` →
 Parses the magnet link off `viewtopic.php?t=<topic_id>`. No magnet on the page →
 `not_found`. Cached at the torrent TTL.
 
+### `register_magnet(magnet, topic_id=None) -> GetTopicInfoResponse`
+
+Indexed deployments only. Stores the hash and `dn` title of a pasted v1 magnet
+for seven days, so the topic tools work without the forum. Without `topic_id`,
+search by title and match the hash. No match → synthetic id from 10^14 up
+(derived from the hash) and an empty `url`. Trackers in the magnet are dropped.
+
 ### `get_topic_info(topic_id) -> GetTopicInfoResponse`
 
 Cheap title + forum context from `viewtopic.php?t=<topic_id>` **without** fetching
@@ -77,8 +84,9 @@ Seed counts are snapshots. Missing forum metadata remains unset.
 An unsuccessful refresh may reuse a previous result for up to seven days.
 Keep the topic metadata and hash in SQLite across restarts. An indexed
 topic supplies get_topic_info and a canonical magnet without forum access.
-The explicit manual share is a legacy override. Scoped searches, unknown
-topics and deployments without indexes keep the authenticated backend.
+The explicit manual share is a legacy override. Unknown topics return
+`topic_not_indexed` and never open the forum. Scoped searches and deployments
+without indexes keep the authenticated backend.
 
 Fetch indexed .torrent files only on request, from HTTPS metadata caches
 and optionally peers via BEP 9. Use a short-lived worker with automatic

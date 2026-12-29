@@ -3,7 +3,7 @@
 ## Goal
 
 Resolve RuTracker video searches, topic previews and torrent files without
-an operator. Preserve the four MCP tools and numeric topic IDs.
+an operator. Preserve the MCP tools and numeric topic IDs.
 
 ## Now
 
@@ -13,7 +13,10 @@ an operator. Preserve the four MCP tools and numeric topic IDs.
   returned valid files after reopening the DB. The isolated peer worker
   also recovered topic 5955873 with HTTP metadata disabled.
 - 2026-12-29. Empty searches retry by the longest word («Мамма MIA!»).
-  Pushed, not deployed yet.
+  Deployed.
+- 2026-12-29. `register_magnet` added. Unknown topics return
+  `topic_not_indexed` instead of opening the forum. The v1 API is still
+  disabled, so a bare link of an unindexed topic cannot be resolved.
 - 2026-12-29. jac.black returns `{}` for every query (even «Дюна»), so
   jr.maxvol.pro is the only effective index. jac-red.ru answered two queries,
   then timed out repeatedly, and was not added.
@@ -27,7 +30,6 @@ an operator. Preserve the four MCP tools and numeric topic IDs.
 
 ## Next
 
-- Deploy the word fallback on the bot host.
 - Find a reliable second index to replace jac.black.
 - Monitor index freshness and metadata availability for less popular titles.
 - Additional trackers remain deferred.

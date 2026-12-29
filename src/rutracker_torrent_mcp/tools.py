@@ -1,11 +1,12 @@
 """MCP tool implementations.
 
-Four tools:
+Five tools:
 
 - ``search_torrents(query, category=None, min_seeders=0, limit=10)``
 - ``get_torrent_file(topic_id)`` — returns the .torrent bytes base64-encoded
 - ``get_magnet_link(topic_id)``
 - ``get_topic_info(topic_id)``
+- ``register_magnet(magnet, topic_id=None)``
 
 Captcha / login failures bubble up as structured :class:`ToolError` with
 a stable ``code`` so the calling bot can render a specific instruction
@@ -20,6 +21,7 @@ import base64
 import structlog
 
 from .clients import metainfo
+from .clients.index import SYNTHETIC_TOPIC_BASE
 from .clients.rutracker import (
     CloudflareChallenge,
     LoginCaptchaRequired,
@@ -134,6 +136,8 @@ async def get_torrent_file_impl(ctx: AppContext, topic_id: int) -> GetTorrentFil
         cache_key += ":" + release.info_hash
     if (cached := await ctx.cache.get(cache_key)) is not None:
         return GetTorrentFileResponse.model_validate(cached)
+    if ctx.index is not None and release is None:
+        return GetTorrentFileResponse(error=_not_indexed(topic_id))
 
     try:
         if release:
@@ -183,12 +187,15 @@ async def get_magnet_link_impl(ctx: AppContext, topic_id: int) -> GetMagnetLinkR
             )
         )
 
-    if ctx.index and (release := await ctx.index.topic(topic_id)):
+    release = await ctx.index.topic(topic_id) if ctx.index else None
+    if release:
         return GetMagnetLinkResponse(magnet=MagnetLink(topic_id=topic_id, magnet=release.magnet))
 
     cache_key = ctx.cache.make_key("get_magnet_link", {"t": topic_id})
     if (cached := await ctx.cache.get(cache_key)) is not None:
         return GetMagnetLinkResponse.model_validate(cached)
+    if ctx.index is not None and release is None:
+        return GetMagnetLinkResponse(error=_not_indexed(topic_id))
 
     try:
         magnet = await ctx.rutracker.magnet_link(topic_id)
@@ -230,7 +237,8 @@ async def get_topic_info_impl(ctx: AppContext, topic_id: int) -> GetTopicInfoRes
             )
         )
 
-    if ctx.index and (release := await ctx.index.topic(topic_id)):
+    release = await ctx.index.topic(topic_id) if ctx.index else None
+    if release:
         return GetTopicInfoResponse(
             topic=TopicInfo.model_validate(release.row, from_attributes=True)
         )
@@ -238,6 +246,8 @@ async def get_topic_info_impl(ctx: AppContext, topic_id: int) -> GetTopicInfoRes
     cache_key = ctx.cache.make_key("get_topic_info", {"t": topic_id})
     if (cached := await ctx.cache.get(cache_key)) is not None:
         return GetTopicInfoResponse.model_validate(cached)
+    if ctx.index is not None and release is None:
+        return GetTopicInfoResponse(error=_not_indexed(topic_id))
 
     try:
         raw = await ctx.rutracker.topic_info(topic_id)
@@ -272,8 +282,40 @@ async def get_topic_info_impl(ctx: AppContext, topic_id: int) -> GetTopicInfoRes
 
 
 # ---------------------------------------------------------------------------
+# register_magnet
+# ---------------------------------------------------------------------------
+
+
+async def register_magnet_impl(
+    ctx: AppContext, magnet: str, topic_id: int | None = None
+) -> GetTopicInfoResponse:
+    if ctx.index is None:
+        return GetTopicInfoResponse(
+            error=ToolError(code="not_configured", message="RUTRACKER_INDEX_URLS is empty.")
+        )
+    if topic_id is not None and not 0 < topic_id < SYNTHETIC_TOPIC_BASE:
+        return GetTopicInfoResponse(
+            error=ToolError(code="invalid_argument", message="`topic_id` is out of range.")
+        )
+    try:
+        release = await ctx.index.register(magnet, topic_id)
+    except ValueError as exc:
+        return GetTopicInfoResponse(error=ToolError(code="invalid_argument", message=str(exc)))
+    return GetTopicInfoResponse(topic=TopicInfo.model_validate(release.row, from_attributes=True))
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _not_indexed(topic_id: int) -> ToolError:
+    """Indexed deployments never open the forum for a topic: it answers with
+    an endless Cloudflare challenge."""
+    return ToolError(
+        code="topic_not_indexed",
+        message=f"Topic {topic_id} is not known yet. Search by title or register its magnet link.",
+    )
 
 
 def _auth_error(exc: Exception) -> ToolError:
@@ -320,5 +362,6 @@ __all__ = [
     "get_magnet_link_impl",
     "get_topic_info_impl",
     "get_torrent_file_impl",
+    "register_magnet_impl",
     "search_torrents_impl",
 ]
