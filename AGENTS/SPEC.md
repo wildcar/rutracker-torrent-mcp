@@ -69,7 +69,9 @@ breadcrumb for forum id/name; best-effort size + upload date. Missing title →
 
 With `RUTRACKER_INDEX_URLS` configured, unscoped searches query JacRed
 Native JSON endpoints over HTTPS using only the title and tracker name.
-Strip a trailing release year for lookup and filter locally. Accept only
+Strip a trailing release year for lookup and filter locally. When a title of
+several words finds nothing, look up its longest word and keep releases whose
+title contains every word (cards mix scripts: «Мамма MIA!»). Accept only
 RuTracker topic URLs and v1 info hashes. Deduplicate topics by update date.
 Seed counts are snapshots. Missing forum metadata remains unset.
 An unsuccessful refresh may reuse a previous result for up to seven days.

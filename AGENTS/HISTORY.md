@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-29 · Find titles that mix scripts
+- What: An empty index search retries with the longest word and matches the other words locally. Live: «Мамма MIA! 2008» 0 → 14 releases, first .torrent verified.
+- Why: The card title «Мамма MIA!» is part Cyrillic, part Latin. JacRed matches the whole phrase, so the bot reported no torrents.
+- Files: src/rutracker_torrent_mcp/clients/index.py, tests/test_index.py, AGENTS/{SPEC,STATE,HISTORY}.md
+- Next: Deploy. Find a second working index, jac.black answers every query with an empty result.
+
 ## 2026-12-27 · Autonomous RuTracker video lookup
 - What: Added JacRed search, persistent topic mapping, verified torrent caches and optional BEP 9 metadata. Tested five live titles and peer recovery.
 - Why: Both tracker.php and dl.php required interactive verification. The JSON v1 service was unavailable.

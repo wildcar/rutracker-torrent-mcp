@@ -108,6 +108,26 @@ async def test_stale_on_outage_and_empty(indexed: Settings) -> None:
 
 
 @respx.mock
+async def test_mixed_script_title_falls_back_to_one_word(indexed: Settings) -> None:
+    exact = respx.get(URL, params={"search": "Мамма MIA!"}).respond(json={})
+    word = respx.get(URL, params={"search": "Мамма"}).respond(
+        json=[
+            row(12, title="Мамма Миа! / Mamma Mia! [2008, BDRip 720p]"),
+            row(13, title="Мамма Рома / Mamma Roma [1962, DVDRip]"),
+            row(14, title="Мамма Миа! 2 / Mamma Mia! 2 [2018, BDRip 720p]"),
+        ]
+    )
+    respx.get(URL, params={"search": "Unknown"}).respond(json={})
+    async with build_app_context(indexed) as ctx:
+        dated = await search_torrents_impl(ctx, "Мамма MIA! 2008")
+        assert [r.topic_id for r in dated.results] == [12]
+        undated = await search_torrents_impl(ctx, "Мамма MIA!")
+        assert {r.topic_id for r in undated.results} == {12, 14}
+        assert exact.call_count == word.call_count == 1
+        assert not (await search_torrents_impl(ctx, "Unknown")).results
+
+
+@respx.mock
 async def test_one_index_down_and_backup_cache(indexed: Settings) -> None:
     indexed.rutracker_index_urls.append("https://backup.test")
     respx.get(URL).respond(503)

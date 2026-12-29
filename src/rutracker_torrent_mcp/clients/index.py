@@ -22,9 +22,14 @@ _TOPIC = re.compile(
     r"https?://rutracker\.(?:org|net|nl)/forum/viewtopic\.php\?t=([1-9][0-9]{0,14})"
 )
 _YEAR = re.compile(r"\s+((?:19|20)\d{2})$")
+_WORD = re.compile(r"\w+")
 _STALE_TTL = 7 * 86400
 BACKUP = "udp://tracker.opentrackr.org:1337/announce"
 ANNOUNCE = "http://bt.t-ru.org/ann?magnet"
+
+
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall(text.casefold().replace("ё", "е")))
 
 
 class Release(BaseModel):
@@ -177,10 +182,27 @@ class VideoIndex:
         log.info("index.search", sources=sum(r is not None for r in replies), count=len(rows))
         return rows
 
+    async def _search_by_word(self, title: str) -> list[Release]:
+        """Retry an empty search by one word and match the others locally.
+
+        The indexes match the phrase as a whole, so a card title mixing scripts
+        («Мамма MIA!») finds nothing although each release is named
+        «Мамма Миа! / Mamma Mia!» and contains every word.
+        """
+        words = _WORD.findall(title)
+        if len(words) < 2:
+            return []
+        wanted = _words(title)
+        rows = await self._search(max(words, key=len))
+        return [r for r in rows if wanted <= _words(r.row.title)]
+
     async def search(self, query: str, minimum: int, limit: int) -> SearchTorrentsResponse:
         query = " ".join(query.split())
         year = _YEAR.search(query)
-        rows = await self._search(query[: year.start()] if year else query)
+        title = query[: year.start()] if year else query
+        rows = await self._search(title)
+        if not rows:
+            rows = await self._search_by_word(title)
         results = [
             r.row for r in rows if r.row.seeders >= minimum and (not year or year[1] in r.row.title)
         ]

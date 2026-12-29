@@ -12,6 +12,11 @@ an operator. Preserve the four MCP tools and numeric topic IDs.
   Interstellar 2014, Dune 2021, Breaking Bad, Sintel and Big Buck Bunny
   returned valid files after reopening the DB. The isolated peer worker
   also recovered topic 5955873 with HTTP metadata disabled.
+- 2026-12-29. Empty searches retry by the longest word («Мамма MIA!»).
+  Pushed, not deployed yet.
+- 2026-12-29. jac.black returns `{}` for every query (even «Дюна»), so
+  jr.maxvol.pro is the only effective index. jac-red.ru answered two queries,
+  then timed out repeatedly, and was not added.
 - Production configuration is in `deploy/systemd/rutracker-torrent-mcp-index.conf`.
   Include the peers extra on each sync. Verify rollout in the root snapshot.
 - Original Chromium session and manual stock Firefox are separate. Forum
@@ -22,5 +27,7 @@ an operator. Preserve the four MCP tools and numeric topic IDs.
 
 ## Next
 
+- Deploy the word fallback on the bot host.
+- Find a reliable second index to replace jac.black.
 - Monitor index freshness and metadata availability for less popular titles.
 - Additional trackers remain deferred.
