@@ -269,3 +269,46 @@ async def test_peer_metadata_before_last_cache(
         assert result.file
         worker.assert_awaited_once_with(digest(INFO))
         assert bdecode(base64.b64decode(result.file.content_base64))[b"info"] == INFO
+
+
+FALLBACK = "https://fallback.test"
+
+
+@respx.mock
+async def test_fallback_index_is_asked_rarely(
+    indexed: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rutracker_torrent_mcp.clients import index
+
+    monkeypatch.setattr(index, "_FALLBACK_INTERVAL", 0.0)
+    indexed.rutracker_fallback_index_url = FALLBACK
+    respx.get(URL, params={"search": "Sintel"}).respond(json=[row()])
+    respx.get(URL).respond(json={})
+    backup = respx.get(f"{FALLBACK}/api/v1.0/torrents").respond(
+        json=[row(12, title="Rare Movie [2010]"), row(13, title="Other Movie [2010]")]
+    )
+    async with build_app_context(indexed) as ctx:
+        assert (await search_torrents_impl(ctx, "Sintel")).results
+        assert not backup.called
+        for query in ("Rare Movie 2010", "Rare Movie", "rare movie"):
+            found = await search_torrents_impl(ctx, query)
+            assert [r.topic_id for r in found.results] == [12]
+        assert backup.call_count == 1
+        assert (await get_topic_info_impl(ctx, 12)).topic
+        assert dict(backup.calls[0].request.url.params)["search"] == "movie"
+
+
+@respx.mock
+async def test_failed_fallback_index_is_left_alone(indexed: Settings) -> None:
+    indexed.rutracker_fallback_index_url = FALLBACK
+    primary = respx.get(URL).respond(json={})
+    backup = respx.get(f"{FALLBACK}/api/v1.0/torrents").respond(429)
+    async with build_app_context(indexed) as ctx:
+        for query in ("First", "Second", "Third"):
+            answer = await search_torrents_impl(ctx, query)
+            assert answer.error is None and not answer.results
+        assert backup.call_count == 1
+        primary.respond(503)
+        down = await search_torrents_impl(ctx, "Fourth")
+        assert down.error and down.error.code == "upstream_error"
+        assert backup.call_count == 1

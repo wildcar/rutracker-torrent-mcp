@@ -35,6 +35,7 @@ The returned .torrent keeps the verified info dictionary and uses known
 public trackers and the canonical topic URL. It has no account passkey.
 If no source supplies matching metadata, `torrent_unavailable` lets the bot
 request the indexed magnet for a new download. Unsafe file paths are rejected.
+`RUTRACKER_FALLBACK_INDEX_URL` adds an index that is asked rarely, only when the others find nothing.
 Set `RUTRACKER_INDEX_URLS=[]` to return to forum access for all tools.
 
 ## Tools

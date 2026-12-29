@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     rutracker_backend: Literal["curl", "playwright", "firefox"] = "curl"
     rutracker_peer_metadata: bool = False
     rutracker_index_urls: list[str] = Field(default_factory=list, max_length=4)
+    # Asked only when the indexes above find nothing, one spaced request at a time.
+    rutracker_fallback_index_url: str | None = None
+
+    @field_validator("rutracker_fallback_index_url")
+    @classmethod
+    def fallback_index_url(cls, value: str | None) -> str | None:
+        return cls.index_urls([value])[0] if value else None
 
     @field_validator("rutracker_index_urls")
     @classmethod

@@ -73,7 +73,12 @@ async def build_app_context(settings: Settings) -> AsyncIterator[AppContext]:
         )
     index = None
     if settings.rutracker_index_urls:
-        index = VideoIndex(settings.rutracker_index_urls, cache, settings.cache_ttl_search_seconds)
+        index = VideoIndex(
+            settings.rutracker_index_urls,
+            cache,
+            settings.cache_ttl_search_seconds,
+            fallback=settings.rutracker_fallback_index_url,
+        )
     # Browsers start lazily, so MCP startup does not depend on the display.
     await client.open()
     try:

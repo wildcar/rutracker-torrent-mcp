@@ -25,6 +25,10 @@ _TOPIC = re.compile(
 _YEAR = re.compile(r"\s+((?:19|20)\d{2})$")
 _WORD = re.compile(r"\w+")
 _STALE_TTL = 7 * 86400
+# The fallback index stops answering a client that asks too often.
+_FALLBACK_INTERVAL = 10.0
+_FALLBACK_COOLDOWN = 1800.0
+_FALLBACK_TTL = 6 * 3600
 BACKUP = "udp://tracker.opentrackr.org:1337/announce"
 ANNOUNCE = "http://bt.t-ru.org/ann?magnet"
 # A magnet without a known topic still needs a numeric id for the tools.
@@ -115,9 +119,17 @@ class _Result(BaseModel):
         )
 
 
-async def fetch(url: str, params: dict[str, str] | None = None) -> bytes:
+def _with_all_words(rows: list[Release], title: str) -> list[Release]:
+    wanted = _words(title)
+    return [r for r in rows if wanted <= _words(r.row.title)]
+
+
+async def fetch(url: str, params: dict[str, str] | None = None, limit: float = 7) -> bytes:
     """Bound even chunked responses. Never follow a redirect with a query."""
-    async with asyncio.timeout(7), httpx.AsyncClient(trust_env=False) as client:
+    async with (
+        asyncio.timeout(limit),
+        httpx.AsyncClient(trust_env=False, timeout=limit) as client,
+    ):
         async with client.stream("GET", url, params=params) as response:
             response.raise_for_status()
             body = bytearray()
@@ -128,9 +140,11 @@ async def fetch(url: str, params: dict[str, str] | None = None) -> bytes:
             return bytes(body)
 
 
-async def _lookup(base: str, query: str) -> list[Release] | None:
+async def _lookup(base: str, query: str, limit: float = 7) -> list[Release] | None:
     try:
-        raw = await fetch(base + "/api/v1.0/torrents", {"search": query, "tracker": "rutracker"})
+        raw = await fetch(
+            base + "/api/v1.0/torrents", {"search": query, "tracker": "rutracker"}, limit
+        )
         data = json.loads(raw)
         if data == {}:
             return []
@@ -153,7 +167,12 @@ async def _lookup(base: str, query: str) -> list[Release] | None:
 
 
 class VideoIndex:
-    def __init__(self, urls: list[str], cache: SQLiteCache, ttl: int) -> None:
+    def __init__(
+        self, urls: list[str], cache: SQLiteCache, ttl: int, fallback: str | None = None
+    ) -> None:
+        self.fallback = fallback
+        self._fallback_lock = asyncio.Lock()
+        self._fallback_after = 0.0
         self.urls = urls
         self.cache = cache
         self.ttl = ttl
@@ -251,17 +270,51 @@ class VideoIndex:
         words = _WORD.findall(title)
         if len(words) < 2:
             return []
-        wanted = _words(title)
-        rows = await self._search(max(words, key=len))
-        return [r for r in rows if wanted <= _words(r.row.title)]
+        return _with_all_words(await self._search(max(words, key=len)), title)
+
+    async def _search_fallback(self, title: str) -> list[Release]:
+        """Ask the fallback index once: by one word, filtered locally.
+
+        Requests are spaced, answers (also empty ones) are kept for hours, and
+        a failure silences the index for a while.
+        """
+        words = _WORD.findall(title)
+        if not self.fallback or not words:
+            return []
+        word = max(words, key=len).casefold()
+        key = f"index.fallback:{word}"
+        async with self._fallback_lock:
+            if cached := await self.cache.get(key):
+                rows = [Release.model_validate(item) for item in cached["rows"]]
+                return _with_all_words(rows, title)
+            wait = self._fallback_after - time.monotonic()
+            if wait > _FALLBACK_INTERVAL:
+                return []
+            await asyncio.sleep(max(0.0, wait))
+            found = await _lookup(self.fallback, word, 20)
+            pause = _FALLBACK_COOLDOWN if found is None else _FALLBACK_INTERVAL
+            self._fallback_after = time.monotonic() + pause
+            if found is None:
+                return []
+            log.info("index.fallback_search", count=len(found))
+            found.sort(key=lambda r: r.row.seeders, reverse=True)
+            await self.cache.set(key, {"rows": [r.model_dump() for r in found]}, _FALLBACK_TTL)
+            matched = _with_all_words(found, title)
+            await self.cache.set_many(
+                {f"index.topic:{r.row.topic_id}": r.model_dump() for r in matched}, _STALE_TTL
+            )
+            return matched
 
     async def search(self, query: str, minimum: int, limit: int) -> SearchTorrentsResponse:
         query = " ".join(query.split())
         year = _YEAR.search(query)
         title = query[: year.start()] if year else query
-        rows = await self._search(title)
-        if not rows:
-            rows = await self._search_by_word(title)
+        try:
+            rows = await self._search(title) or await self._search_by_word(title)
+        except RutrackerError:
+            if not (rows := await self._search_fallback(title)):
+                raise
+        rows = rows or await self._search_fallback(title)
         results = [
             r.row for r in rows if r.row.seeders >= minimum and (not year or year[1] in r.row.title)
         ]

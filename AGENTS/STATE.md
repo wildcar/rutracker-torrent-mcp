@@ -19,7 +19,7 @@ an operator. Preserve the MCP tools and numeric topic IDs.
   disabled, so a bare link of an unindexed topic cannot be resolved.
 - 2026-12-29. jac.black returns `{}` for every query (even «Дюна»), so
   jr.maxvol.pro is the only effective index. jac-red.ru answered two queries,
-  then timed out repeatedly, and was not added.
+  then timed out repeatedly, so it is only the rate-limited fallback.
 - Production configuration is in `deploy/systemd/rutracker-torrent-mcp-index.conf`.
   Include the peers extra on each sync. Verify rollout in the root snapshot.
 - Original Chromium session and manual stock Firefox are separate. Forum
@@ -30,6 +30,6 @@ an operator. Preserve the MCP tools and numeric topic IDs.
 
 ## Next
 
-- Find a reliable second index to replace jac.black.
+- Watch `index.fallback_search` in the log. Find a replacement for jac.black.
 - Monitor index freshness and metadata availability for less popular titles.
 - Additional trackers remain deferred.

@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-29 · Rate-limited fallback index
+- What: `RUTRACKER_FALLBACK_INDEX_URL` (jac-red.ru) is asked only after an empty or failed search. Spaced, cached for 6 h, silenced for 30 min after a failure.
+- Why: jr.maxvol.pro is the only working index, and jac-red.ru times out under frequent requests.
+- Files: src/rutracker_torrent_mcp/{clients/index,config,context}.py, deploy/systemd/, tests/test_index.py, README.md, .env.example, AGENTS/
+- Next: Watch how often it answers.
+
 ## 2026-12-29 · Register pasted magnets
 - What: New `register_magnet` tool. Topic tools answer `topic_not_indexed` for unknown topics when indexes are configured.
 - Why: The forum answers with an endless Cloudflare challenge, and a magnet already holds the hash and title.

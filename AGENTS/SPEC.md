@@ -80,6 +80,9 @@ Strip a trailing release year for lookup and filter locally. When a title of
 several words finds nothing, look up its longest word and keep releases whose
 title contains every word (cards mix scripts: «Мамма MIA!»). Accept only
 RuTracker topic URLs and v1 info hashes. Deduplicate topics by update date.
+`RUTRACKER_FALLBACK_INDEX_URL` is asked only when the indexes find nothing or
+are down: one request by the longest word, at least 10 s apart, answers kept
+for 6 h, 30 min of silence after a failure.
 Seed counts are snapshots. Missing forum metadata remains unset.
 An unsuccessful refresh may reuse a previous result for up to seven days.
 Keep the topic metadata and hash in SQLite across restarts. An indexed
